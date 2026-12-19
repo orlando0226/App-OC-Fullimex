@@ -1,0 +1,7 @@
+reflex>=0.6.0
+pandas
+anthropic
+gspread
+google-auth
+python-dotenv
+Pillow
