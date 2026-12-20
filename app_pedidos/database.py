@@ -18,6 +18,7 @@ def _get_gspread_client():
         "https://googleapis.com",
         "https://googleapis.com",
     ]
+
     creds = Credentials.from_service_account_info(info, scopes=scopes)
     return gspread.authorize(creds)
 
