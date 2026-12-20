@@ -21,6 +21,7 @@ def _get_gspread_client():
     creds = Credentials.from_service_account_info(info, scopes=scopes)
     return gspread.authorize(creds)
 
+
 def cargar_hoja(nombre_hoja: str, cols_objetivo: list[str] = COLUMNAS) -> pd.DataFrame:
     sheet_id = os.getenv("GOOGLE_SHEET_ID")
     try:
