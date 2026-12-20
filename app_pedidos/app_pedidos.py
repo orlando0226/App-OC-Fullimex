@@ -1,0 +1,191 @@
+import reflex as rx
+from .state import PedidoState
+
+
+def _fila_item(item: dict, idx: int) -> rx.Component:
+    return rx.hstack(
+        rx.input(
+            placeholder="Producto",
+            value=item["producto"],
+            on_change=lambda v: PedidoState.actualizar_item(idx, "producto", v),
+            width="28%",
+        ),
+        rx.input(
+            placeholder="Descripción",
+            value=item["descripcion"],
+            on_change=lambda v: PedidoState.actualizar_item(idx, "descripcion", v),
+            width="32%",
+        ),
+        rx.input(
+            type="number",
+            placeholder="Cant.",
+            value=item["cantidad"].to(str),
+            on_change=lambda v: PedidoState.actualizar_item(idx, "cantidad", v),
+            width="15%",
+        ),
+        rx.input(
+            type="number",
+            placeholder="Precio Unit.",
+            value=item["precio"].to(str),
+            on_change=lambda v: PedidoState.actualizar_item(idx, "precio", v),
+            width="18%",
+        ),
+        rx.button(
+            "X",
+            color_scheme="red",
+            variant="soft",
+            on_click=lambda: PedidoState.quitar_item(idx),
+        ),
+        width="100%",
+        spacing="2",
+    )
+
+
+def _formulario_pedido() -> rx.Component:
+    return rx.vstack(
+        rx.hstack(
+            rx.input(type="date", value=PedidoState.fecha, on_change=PedidoState.set_fecha, width="25%"),
+            rx.select(["CLP", "UF"], value=PedidoState.moneda, on_change=PedidoState.set_moneda, width="20%"),
+            rx.input(placeholder="N° OC *", value=PedidoState.n_oc, on_change=PedidoState.set_n_oc, width="27%"),
+            rx.input(placeholder="HES (opcional)", value=PedidoState.hes, on_change=PedidoState.set_hes, width="28%"),
+            width="100%",
+            spacing="2",
+        ),
+        rx.hstack(
+            rx.input(placeholder="Cliente *", value=PedidoState.cliente, on_change=PedidoState.set_cliente, width="40%"),
+            rx.input(placeholder="RUT (ej: 76.123.456-7) *", value=PedidoState.rut, on_change=PedidoState.set_rut, width="25%"),
+            rx.input(placeholder="Lugar de Despacho *", value=PedidoState.lugar_despacho, on_change=PedidoState.set_lugar_despacho, width="35%"),
+            width="100%",
+            spacing="2",
+        ),
+        rx.divider(),
+        rx.text("Productos del Pedido", weight="bold"),
+        rx.foreach(PedidoState.items, lambda item, idx: _fila_item(item, idx)),
+        rx.button("+ Agregar Producto", variant="outline", on_click=PedidoState.agregar_item),
+        rx.divider(),
+        rx.hstack(
+            rx.badge(f"Neto: {PedidoState.resumen_totales['neto']}", size="3"),
+            rx.badge(f"IVA (19%): {PedidoState.resumen_totales['iva']}", size="3"),
+            rx.badge(f"Total: {PedidoState.resumen_totales['total']}", color_scheme="green", size="3"),
+            spacing="4",
+        ),
+        rx.button("Guardar Pedido", color_scheme="blue", size="3", on_click=PedidoState.guardar_pedido),
+        width="100%",
+        spacing="3",
+    )
+
+
+def _tab_ia() -> rx.Component:
+    return rx.vstack(
+        rx.upload(
+            rx.vstack(
+                rx.button("Seleccionar imagen de OC / Pedido"),
+                rx.text("Arrastra una captura de pantalla aquí", size="2", color="gray"),
+            ),
+            id="upload_oc",
+            border="1px dashed gray",
+            padding="2em",
+            width="100%",
+        ),
+        rx.button(
+            "Extraer datos con Claude IA",
+            loading=PedidoState.cargando_ia,
+            on_click=PedidoState.procesar_imagen_ia(rx.upload_files(upload_id="upload_oc")),
+        ),
+        rx.divider(),
+        _formulario_pedido(),
+        width="100%",
+        spacing="4",
+    )
+
+
+def _tab_pendientes() -> rx.Component:
+    return rx.vstack(
+        rx.button("Actualizar listado", variant="soft", on_click=PedidoState.cargar_todo),
+        rx.foreach(
+            PedidoState.ocs_pendientes,
+            lambda oc: rx.card(
+                rx.hstack(
+                    rx.vstack(
+                        rx.text(f"{oc['cliente']} ({oc['rut']})", weight="bold"),
+                        rx.text(f"OC: {oc['n_oc']} | Despacho: {oc['despacho']} | Fecha: {oc['fecha']}", size="2"),
+                        rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
+                        align="start",
+                    ),
+                    rx.spacer(),
+                    rx.button(
+                        "Enviar a Facturación",
+                        color_scheme="green",
+                        on_click=lambda: PedidoState.enviar_a_facturacion(oc["cliente"], oc["n_oc"]),
+                    ),
+                    rx.button(
+                        "Eliminar",
+                        color_scheme="red",
+                        variant="soft",
+                        on_click=lambda: PedidoState.eliminar_oc(oc["cliente"], oc["n_oc"]),
+                    ),
+                    width="100%",
+                    align="center",
+                ),
+                width="100%",
+            ),
+        ),
+        width="100%",
+        spacing="3",
+    )
+
+
+def _tab_notas_credito() -> rx.Component:
+    return rx.vstack(
+        rx.button("Actualizar facturas", variant="soft", on_click=PedidoState.cargar_todo),
+        rx.foreach(
+            PedidoState.facturas_activas,
+            lambda fac: rx.card(
+                rx.hstack(
+                    rx.vstack(
+                        rx.text(f"{fac['cliente']} ({fac['rut']})", weight="bold"),
+                        rx.text(f"Factura N° {fac['factura']} | OC: {fac['n_oc']} | Fecha: {fac['fecha']}", size="2"),
+                        rx.badge(f"Total: {fac['total_fmt']}", color_scheme="purple"),
+                        align="start",
+                    ),
+                    rx.spacer(),
+                    rx.button(
+                        "Emitir Nota de Crédito",
+                        color_scheme="orange",
+                        on_click=lambda: PedidoState.emitir_nota_credito(fac["cliente"], fac["n_oc"], fac["factura"]),
+                    ),
+                    width="100%",
+                    align="center",
+                ),
+                width="100%",
+            ),
+        ),
+        width="100%",
+        spacing="3",
+    )
+
+
+@rx.page(route="/", on_load=PedidoState.cargar_todo)
+def index() -> rx.Component:
+    return rx.container(
+        rx.heading("Gestión de Órdenes de Compra - Fullimex", size="7", margin_bottom="1em"),
+        rx.tabs.root(
+            rx.tabs.list(
+                rx.tabs.trigger("1. Carga con IA", value="ia"),
+                rx.tabs.trigger("2. Carga Manual", value="manual"),
+                rx.tabs.trigger("3. OCs Pendientes", value="pendientes"),
+                rx.tabs.trigger("4. Notas de Crédito", value="nc"),
+            ),
+            rx.tabs.content(_tab_ia(), value="ia", padding_top="1em"),
+            rx.tabs.content(_formulario_pedido(), value="manual", padding_top="1em"),
+            rx.tabs.content(_tab_pendientes(), value="pendientes", padding_top="1em"),
+            rx.tabs.content(_tab_notas_credito(), value="nc", padding_top="1em"),
+            default_value="ia",
+            width="100%",
+        ),
+        max_width="1100px",
+        padding="2em",
+    )
+
+
+app = rx.App()
