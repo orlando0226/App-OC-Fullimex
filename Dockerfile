@@ -11,8 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 ENV PYTHONPATH=/app
-ARG API_URL=http://localhost:8000
-ENV API_URL=$API_URL
+ENV API_URL=https://run.app
 
 RUN reflex init && \
     reflex export --frontend-only --no-zip && \
@@ -20,4 +19,5 @@ RUN reflex init && \
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "reflex run --env prod --backend-only --backend-port 8000 & caddy run --config /app/Caddyfile"]
+CMD ["sh", "-c", "reflex run --env prod --backend-only --backend-port 8000 & until curl -s http://127.0.0 > /dev/null; do sleep 1; done && caddy run --config /app/Caddyfile --adapter caddyfile"]
+
