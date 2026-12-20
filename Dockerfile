@@ -14,10 +14,11 @@ ENV PYTHONPATH=/app
 ARG API_URL=http://localhost:8000
 ENV API_URL=$API_URL
 
-RUN reflex export --frontend-only --no-zip && \
+RUN python -c "import app_pedidos.app_pedidos" && \
+    reflex init && \
+    reflex export --frontend-only --no-zip && \
     if [ -d "/app/.web/build/client" ]; then mkdir -p /app/.web/_static && cp -r /app/.web/build/client/* /app/.web/_static/; fi
 
 EXPOSE 8080
 
 CMD ["sh", "-c", "reflex run --env prod --backend-only --backend-port 8000 & caddy run --config /app/Caddyfile"]
-
