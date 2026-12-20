@@ -17,6 +17,7 @@ from .utils import (
     validar_unicidad_cliente_rut,
 )
 
+
 class PedidoState(rx.State):
     # Campos del formulario (Pestañas IA y Manual)
     fecha: str = date.today().isoformat()
@@ -65,6 +66,7 @@ class PedidoState(rx.State):
                 "total_fmt": fmt_miles(grp["Total_Pedido"].sum(), primera["Moneda"]),
             })
         self.facturas_activas = res_fac
+
     # ==========================================================================
     # BLOQUE 2: GESTIÓN DE ÍTEMS DEL FORMULARIO Y CÁLCULO DE TOTALES EN VIVO
     # ==========================================================================
@@ -95,12 +97,14 @@ class PedidoState(rx.State):
             "iva": fmt_miles(iva, self.moneda),
             "total": fmt_miles(total, self.moneda),
         }
+
     # ==========================================================================
     # BLOQUE 3: PROCESAMIENTO DE IMAGEN CON CLAUDE IA
     # ==========================================================================
     async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
         if not files:
-            return rx.toast.warning("Selecciona o arrastra una imagen primero.")
+            yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
+            return
 
         self.cargando_ia = True
         yield
@@ -196,6 +200,7 @@ class PedidoState(rx.State):
         self.items = [{"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
         self.cargar_todo()
         return rx.toast.success("Pedido guardado correctamente.")
+
     # ==========================================================================
     # BLOQUE 5: CAMBIO DE FASE A FACTURACIÓN, ELIMINACIÓN Y NOTAS DE CRÉDITO
     # ==========================================================================
@@ -269,3 +274,4 @@ class PedidoState(rx.State):
 
         self.cargar_todo()
         return rx.toast.success(f"Nota de Crédito emitida para OC {n_oc}.")
+
