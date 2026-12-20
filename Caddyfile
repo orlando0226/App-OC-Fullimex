@@ -5,7 +5,10 @@
     handle /ping {
         reverse_proxy localhost:8000
     }
-    handle /_upload {
+    handle /_upload* {
+        reverse_proxy localhost:8000
+    }
+    handle /_health {
         reverse_proxy localhost:8000
     }
     handle {
