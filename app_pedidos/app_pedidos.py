@@ -1,18 +1,19 @@
+from typing import Any
 import reflex as rx
 from .state import PedidoState
 
 
-def _fila_item(item: dict, idx: int) -> rx.Component:
+def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
     return rx.hstack(
         rx.input(
             placeholder="Producto",
-            value=item["producto"],
+            value=item["producto"].to(str),
             on_change=lambda v: PedidoState.actualizar_item(idx, "producto", v),
             width="28%",
         ),
         rx.input(
             placeholder="Descripción",
-            value=item["descripcion"],
+            value=item["descripcion"].to(str),
             on_change=lambda v: PedidoState.actualizar_item(idx, "descripcion", v),
             width="32%",
         ),
@@ -99,67 +100,73 @@ def _tab_ia() -> rx.Component:
     )
 
 
+def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
+    return rx.card(
+        rx.hstack(
+            rx.vstack(
+                rx.text(f"{oc['cliente']} ({oc['rut']})", weight="bold"),
+                rx.text(f"OC: {oc['n_oc']} | Despacho: {oc['despacho']} | Fecha: {oc['fecha']}", size="2"),
+                rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
+                align="start",
+            ),
+            rx.spacer(),
+            rx.button(
+                "Enviar a Facturación",
+                color_scheme="green",
+                on_click=lambda: PedidoState.enviar_a_facturacion(oc["cliente"].to(str), oc["n_oc"].to(str)),
+            ),
+            rx.button(
+                "Eliminar",
+                color_scheme="red",
+                variant="soft",
+                on_click=lambda: PedidoState.eliminar_oc(oc["cliente"].to(str), oc["n_oc"].to(str)),
+            ),
+            width="100%",
+            align="center",
+        ),
+        width="100%",
+    )
+
+
 def _tab_pendientes() -> rx.Component:
     return rx.vstack(
         rx.button("Actualizar listado", variant="soft", on_click=PedidoState.cargar_todo),
-        rx.foreach(
-            PedidoState.ocs_pendientes,
-            lambda oc: rx.card(
-                rx.hstack(
-                    rx.vstack(
-                        rx.text(f"{oc['cliente']} ({oc['rut']})", weight="bold"),
-                        rx.text(f"OC: {oc['n_oc']} | Despacho: {oc['despacho']} | Fecha: {oc['fecha']}", size="2"),
-                        rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
-                        align="start",
-                    ),
-                    rx.spacer(),
-                    rx.button(
-                        "Enviar a Facturación",
-                        color_scheme="green",
-                        on_click=lambda: PedidoState.enviar_a_facturacion(oc["cliente"], oc["n_oc"]),
-                    ),
-                    rx.button(
-                        "Eliminar",
-                        color_scheme="red",
-                        variant="soft",
-                        on_click=lambda: PedidoState.eliminar_oc(oc["cliente"], oc["n_oc"]),
-                    ),
-                    width="100%",
-                    align="center",
-                ),
-                width="100%",
-            ),
-        ),
+        rx.foreach(PedidoState.ocs_pendientes, _card_oc_pendiente),
         width="100%",
         spacing="3",
+    )
+
+
+def _card_factura(fac: dict[str, Any]) -> rx.Component:
+    return rx.card(
+        rx.hstack(
+            rx.vstack(
+                rx.text(f"{fac['cliente']} ({fac['rut']})", weight="bold"),
+                rx.text(f"Factura N° {fac['factura']} | OC: {fac['n_oc']} | Fecha: {fac['fecha']}", size="2"),
+                rx.badge(f"Total: {fac['total_fmt']}", color_scheme="purple"),
+                align="start",
+            ),
+            rx.spacer(),
+            rx.button(
+                "Emitir Nota de Crédito",
+                color_scheme="orange",
+                on_click=lambda: PedidoState.emitir_nota_credito(
+                    fac["cliente"].to(str),
+                    fac["n_oc"].to(str),
+                    fac["factura"].to(str),
+                ),
+            ),
+            width="100%",
+            align="center",
+        ),
+        width="100%",
     )
 
 
 def _tab_notas_credito() -> rx.Component:
     return rx.vstack(
         rx.button("Actualizar facturas", variant="soft", on_click=PedidoState.cargar_todo),
-        rx.foreach(
-            PedidoState.facturas_activas,
-            lambda fac: rx.card(
-                rx.hstack(
-                    rx.vstack(
-                        rx.text(f"{fac['cliente']} ({fac['rut']})", weight="bold"),
-                        rx.text(f"Factura N° {fac['factura']} | OC: {fac['n_oc']} | Fecha: {fac['fecha']}", size="2"),
-                        rx.badge(f"Total: {fac['total_fmt']}", color_scheme="purple"),
-                        align="start",
-                    ),
-                    rx.spacer(),
-                    rx.button(
-                        "Emitir Nota de Crédito",
-                        color_scheme="orange",
-                        on_click=lambda: PedidoState.emitir_nota_credito(fac["cliente"], fac["n_oc"], fac["factura"]),
-                    ),
-                    width="100%",
-                    align="center",
-                ),
-                width="100%",
-            ),
-        ),
+        rx.foreach(PedidoState.facturas_activas, _card_factura),
         width="100%",
         spacing="3",
     )
