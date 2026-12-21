@@ -506,7 +506,6 @@ class PedidoState(rx.State):
         guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
         self.cargar_todo()
         return rx.toast.info(f"OC {n_oc} eliminada.")
-
     def emitir_nota_credito(self, cliente: str, n_oc: str, factura: str):
         df_fac = cargar_hoja(HOJA_FACTURAS, COLUMNAS_FACTURAS)
         cond = (
