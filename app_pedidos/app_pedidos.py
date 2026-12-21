@@ -6,7 +6,7 @@ from .state import OPCION_NUEVO, PedidoState
 def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
     prod_str = item["producto"].to(str)
     desc_str = item["descripcion"].to(str)
-    descs_opciones = PedidoState.mapa_producto_descripciones_ui[prod_str]
+    descs_opciones = item["descs_opciones"].to(list[str])
 
     return rx.hstack(
         rx.vstack(
@@ -150,8 +150,6 @@ def _formulario_pedido() -> rx.Component:
         width="100%",
         spacing="3",
     )
-
-
 def _tab_ia() -> rx.Component:
     return rx.vstack(
         rx.upload(
