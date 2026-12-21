@@ -198,7 +198,9 @@ def _fila_detalle_oc(linea: dict[str, Any]) -> rx.Component:
         rx.table.cell(linea["descripcion"].to(str)),
         rx.table.cell(linea["cantidad"].to(str)),
         rx.table.cell(linea["precio_fmt"].to(str)),
-        rx.table.cell(rx.text(linea["subtotal_fmt"].to(str), weight="medium")),
+        rx.table.cell(linea["neto_fmt"].to(str)),
+        rx.table.cell(linea["iva_fmt"].to(str)),
+        rx.table.cell(rx.text(linea["total_fmt"].to(str), weight="medium")),
     )
 
 
@@ -215,9 +217,9 @@ def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
                         color="gray",
                     ),
                     rx.hstack(
-                        rx.badge(f"Neto: {oc['neto_fmt']}", variant="soft"),
-                        rx.badge(f"IVA: {oc['iva_fmt']}", variant="soft"),
-                        rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
+                        rx.badge(f"Neto General: {oc['neto_fmt']}", variant="soft"),
+                        rx.badge(f"IVA General: {oc['iva_fmt']}", variant="soft"),
+                        rx.badge(f"Total General: {oc['total_fmt']}", color_scheme="blue"),
                         spacing="2",
                     ),
                     align="start",
@@ -244,21 +246,36 @@ def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
             rx.accordion.root(
                 rx.accordion.item(
                     header=rx.text("Ver detalle de productos", size="2", weight="medium", color="blue"),
-                    content=rx.table.root(
-                        rx.table.header(
-                            rx.table.row(
-                                rx.table.column_header_cell("Producto"),
-                                rx.table.column_header_cell("Descripción"),
-                                rx.table.column_header_cell("Cant."),
-                                rx.table.column_header_cell("Precio Unit."),
-                                rx.table.column_header_cell("Subtotal"),
+                    content=rx.vstack(
+                        rx.table.root(
+                            rx.table.header(
+                                rx.table.row(
+                                    rx.table.column_header_cell("Producto"),
+                                    rx.table.column_header_cell("Descripción"),
+                                    rx.table.column_header_cell("Cant."),
+                                    rx.table.column_header_cell("Precio Unit."),
+                                    rx.table.column_header_cell("Neto"),
+                                    rx.table.column_header_cell("IVA (19%)"),
+                                    rx.table.column_header_cell("Total"),
+                                ),
                             ),
+                            rx.table.body(
+                                rx.foreach(lineas, _fila_detalle_oc),
+                            ),
+                            width="100%",
+                            size="1",
                         ),
-                        rx.table.body(
-                            rx.foreach(lineas, _fila_detalle_oc),
+                        rx.hstack(
+                            rx.spacer(),
+                            rx.text(f"Neto: {oc['neto_fmt']}", size="2", weight="medium"),
+                            rx.text(f"IVA: {oc['iva_fmt']}", size="2", weight="medium"),
+                            rx.badge(f"Total General: {oc['total_fmt']}", color_scheme="green", size="2"),
+                            width="100%",
+                            spacing="4",
+                            padding_top="0.5em",
                         ),
                         width="100%",
-                        size="1",
+                        spacing="2",
                     ),
                     value="detalle",
                 ),
@@ -341,4 +358,3 @@ def index() -> rx.Component:
 
 
 app = rx.App()
-
