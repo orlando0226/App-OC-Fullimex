@@ -25,7 +25,15 @@ class PedidoState(rx.State):
     lugar_despacho: str = ""
     n_oc: str = ""
     hes: str = ""
-    items: list[dict] = [{"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
+    items: list[dict] = [
+        {
+            "producto": "",
+            "descripcion": "",
+            "cantidad": 1.0,
+            "precio": 0.0,
+            "descs_opciones": [OPCION_NUEVO],
+        }
+    ]
 
     mapa_cliente_rut: dict[str, str] = {}
     mapa_cliente_despachos: dict[str, list[str]] = {}
@@ -135,7 +143,16 @@ class PedidoState(rx.State):
             self.lugar_despacho = valor
 
     def agregar_item(self):
-        self.items = [*self.items, {"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
+        self.items = [
+            *self.items,
+            {
+                "producto": "",
+                "descripcion": "",
+                "cantidad": 1.0,
+                "precio": 0.0,
+                "descs_opciones": [OPCION_NUEVO],
+            },
+        ]
 
     def quitar_item(self, index: int):
         if len(self.items) > 1:
@@ -146,10 +163,12 @@ class PedidoState(rx.State):
         if valor == OPCION_NUEVO:
             nuevos_items[index]["producto"] = ""
             nuevos_items[index]["descripcion"] = ""
+            nuevos_items[index]["descs_opciones"] = [OPCION_NUEVO]
         else:
             nuevos_items[index]["producto"] = valor
             descs = self.mapa_producto_descripciones.get(valor, [])
             nuevos_items[index]["descripcion"] = descs[0] if descs else ""
+            nuevos_items[index]["descs_opciones"] = descs + [OPCION_NUEVO]
         self.items = nuevos_items
 
     def seleccionar_descripcion_item(self, index: int, valor: str):
@@ -214,15 +233,18 @@ class PedidoState(rx.State):
 
                 self.n_oc = p.get("n_oc", "")
                 self.hes = p.get("hes", "")
-                self.items = [
-                    {
-                        "producto": it.get("producto", ""),
+                nuevos_items = []
+                for it in extraidos:
+                    prod_ia = it.get("producto", "").strip()
+                    descs = self.mapa_producto_descripciones.get(prod_ia, [])
+                    nuevos_items.append({
+                        "producto": prod_ia,
                         "descripcion": it.get("descripcion", ""),
                         "cantidad": float(it.get("cantidad", 1.0)),
                         "precio": float(it.get("precio_unitario", 0.0)),
-                    }
-                    for it in extraidos
-                ]
+                        "descs_opciones": descs + [OPCION_NUEVO],
+                    })
+                self.items = nuevos_items
                 yield rx.toast.success("Datos extraídos con Claude correctamente.")
             else:
                 yield rx.toast.warning("No se detectaron productos en la imagen.")
@@ -285,7 +307,15 @@ class PedidoState(rx.State):
         self.despacho_sel = OPCION_NUEVO
         self.n_oc = ""
         self.hes = ""
-        self.items = [{"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
+        self.items = [
+            {
+                "producto": "",
+                "descripcion": "",
+                "cantidad": 1.0,
+                "precio": 0.0,
+                "descs_opciones": [OPCION_NUEVO],
+            }
+        ]
         self.cargar_todo()
         return rx.toast.success("Pedido guardado correctamente.")
 
