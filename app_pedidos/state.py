@@ -94,18 +94,34 @@ class PedidoState(rx.State):
         resumen = []
         for (cli, oc), grp in pend.groupby(["Cliente", "N_OC"], sort=False):
             primera = grp.iloc[0]
-            mon = primera["Moneda"]
+            mon = str(primera["Moneda"]).strip().upper()
+            dec = 4 if mon == "UF" else 0
             lineas = []
+            neto_general = 0.0
+
             for _, r in grp.iterrows():
                 cant_val = float(r.get("Cantidad", 0) or 0)
+                precio_val = float(r.get("Precio_Unitario", 0) or 0)
                 cant_str = str(int(cant_val)) if cant_val.is_integer() else str(cant_val)
+
+                neto_linea = round(cant_val * precio_val, dec)
+                iva_linea = round(neto_linea * 0.19, dec)
+                total_linea = round(neto_linea + iva_linea, dec)
+                neto_general += neto_linea
+
                 lineas.append({
                     "producto": str(r.get("Producto", "")),
                     "descripcion": str(r.get("Descripcion", "")),
                     "cantidad": cant_str,
-                    "precio_fmt": fmt_miles(r.get("Precio_Unitario", 0), mon),
-                    "subtotal_fmt": fmt_miles(r.get("Precio_Total_Linea", 0), mon),
+                    "precio_fmt": fmt_miles(precio_val, mon),
+                    "neto_fmt": fmt_miles(neto_linea, mon),
+                    "iva_fmt": fmt_miles(iva_linea, mon),
+                    "total_fmt": fmt_miles(total_linea, mon),
                 })
+
+            neto_general = round(neto_general, dec)
+            iva_general = round(neto_general * 0.19, dec)
+            total_general = round(neto_general + iva_general, dec)
 
             resumen.append({
                 "cliente": cli,
@@ -115,9 +131,9 @@ class PedidoState(rx.State):
                 "fecha": primera["Fecha"],
                 "despacho": primera["Lugar_Despacho"],
                 "moneda": mon,
-                "neto_fmt": fmt_miles(primera["Monto_Neto_Pedido"], mon),
-                "iva_fmt": fmt_miles(primera["IVA_Pedido"], mon),
-                "total_fmt": fmt_miles(primera["Total_Pedido"], mon),
+                "neto_fmt": fmt_miles(neto_general, mon),
+                "iva_fmt": fmt_miles(iva_general, mon),
+                "total_fmt": fmt_miles(total_general, mon),
                 "lineas": lineas,
             })
         self.ocs_pendientes = resumen
