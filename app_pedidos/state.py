@@ -1,6 +1,3 @@
-# ==============================================================================
-# BLOQUE 1: IMPORTACIONES, ESTADO BASE Y CARGA INICIAL DE DATOS
-# ==============================================================================
 from datetime import date, datetime
 import mimetypes
 import pandas as pd
@@ -17,9 +14,10 @@ from .utils import (
     validar_unicidad_cliente_rut,
 )
 
+OPCION_NUEVO = "+ Nuevo..."
+
 
 class PedidoState(rx.State):
-    # Campos del formulario (Pestañas IA y Manual)
     fecha: str = date.today().isoformat()
     moneda: str = "CLP"
     cliente: str = ""
@@ -29,14 +27,59 @@ class PedidoState(rx.State):
     hes: str = ""
     items: list[dict] = [{"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
 
-    # Listados para pestañas de gestión y notas de crédito
+    mapa_cliente_rut: dict[str, str] = {}
+    mapa_cliente_despachos: dict[str, list[str]] = {}
+    mapa_producto_descripciones: dict[str, list[str]] = {}
+    lista_clientes: list[str] = [OPCION_NUEVO]
+    lista_productos: list[str] = [OPCION_NUEVO]
+
+    cliente_sel: str = OPCION_NUEVO
+    despacho_sel: str = OPCION_NUEVO
+
     ocs_pendientes: list[dict] = []
     facturas_activas: list[dict] = []
     cargando_ia: bool = False
 
+    @rx.var
+    def despachos_disponibles(self) -> list[str]:
+        if self.cliente_sel != OPCION_NUEVO and self.cliente_sel in self.mapa_cliente_despachos:
+            desps = self.mapa_cliente_despachos[self.cliente_sel]
+            return desps + [OPCION_NUEVO]
+        return [OPCION_NUEVO]
+
     def cargar_todo(self):
-        """Carga órdenes pendientes y facturas activas desde la base de datos."""
         df = cargar_ordenes()
+
+        c_rut: dict[str, str] = {}
+        c_desp: dict[str, set[str]] = {}
+        p_desc: dict[str, set[str]] = {}
+
+        if not df.empty:
+            for _, row in df.iterrows():
+                cli = str(row.get("Cliente", "")).strip()
+                rut_val = str(row.get("RUT", "")).strip()
+                desp = str(row.get("Lugar_Despacho", "")).strip()
+                prod = str(row.get("Producto", "")).strip()
+                desc = str(row.get("Descripcion", "")).strip()
+
+                if cli:
+                    if rut_val and cli not in c_rut:
+                        c_rut[cli] = rut_val
+                    c_desp.setdefault(cli, set())
+                    if desp:
+                        c_desp[cli].add(desp)
+
+                if prod:
+                    p_desc.setdefault(prod, set())
+                    if desc:
+                        p_desc[prod].add(desc)
+
+        self.mapa_cliente_rut = c_rut
+        self.mapa_cliente_despachos = {k: sorted(list(v)) for k, v in c_desp.items()}
+        self.mapa_producto_descripciones = {k: sorted(list(v)) for k, v in p_desc.items()}
+        self.lista_clientes = sorted(list(c_rut.keys())) + [OPCION_NUEVO]
+        self.lista_productos = sorted(list(p_desc.keys())) + [OPCION_NUEVO]
+
         pend = df[(df["N_OC"].str.strip() != "") & (df["Fase"] == "Pendiente")]
         resumen = []
         for (cli, oc), grp in pend.groupby(["Cliente", "N_OC"], sort=False):
@@ -48,7 +91,7 @@ class PedidoState(rx.State):
                 "fecha": primera["Fecha"],
                 "despacho": primera["Lugar_Despacho"],
                 "moneda": primera["Moneda"],
-                "total_fmt": fmt_miles(grp["Total_Pedido"].sum(), primera["Moneda"]),
+                "total_fmt": fmt_miles(primera["Total_Pedido"], primera["Moneda"]),
             })
         self.ocs_pendientes = resumen
 
@@ -63,28 +106,70 @@ class PedidoState(rx.State):
                 "n_oc": oc,
                 "factura": str(fac),
                 "fecha": primera["Fecha"],
-                "total_fmt": fmt_miles(grp["Total_Pedido"].sum(), primera["Moneda"]),
+                "total_fmt": fmt_miles(primera["Total_Pedido"], primera["Moneda"]),
             })
         self.facturas_activas = res_fac
+    def seleccionar_cliente(self, valor: str):
+        self.cliente_sel = valor
+        if valor == OPCION_NUEVO:
+            self.cliente = ""
+            self.rut = ""
+            self.despacho_sel = OPCION_NUEVO
+            self.lugar_despacho = ""
+        else:
+            self.cliente = valor
+            self.rut = self.mapa_cliente_rut.get(valor, "")
+            desps = self.mapa_cliente_despachos.get(valor, [])
+            if desps:
+                self.despacho_sel = desps[0]
+                self.lugar_despacho = desps[0]
+            else:
+                self.despacho_sel = OPCION_NUEVO
+                self.lugar_despacho = ""
 
-    # ==========================================================================
-    # BLOQUE 2: GESTIÓN DE ÍTEMS DEL FORMULARIO Y CÁLCULO DE TOTALES EN VIVO
-    # ==========================================================================
+    def seleccionar_despacho(self, valor: str):
+        self.despacho_sel = valor
+        if valor == OPCION_NUEVO:
+            self.lugar_despacho = ""
+        else:
+            self.lugar_despacho = valor
+
     def agregar_item(self):
-        self.items.append({"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0})
+        self.items = [*self.items, {"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
 
     def quitar_item(self, index: int):
         if len(self.items) > 1:
-            self.items.pop(index)
+            self.items = [it for i, it in enumerate(self.items) if i != index]
+
+    def seleccionar_producto_item(self, index: int, valor: str):
+        nuevos_items = [dict(it) for it in self.items]
+        if valor == OPCION_NUEVO:
+            nuevos_items[index]["producto"] = ""
+            nuevos_items[index]["descripcion"] = ""
+        else:
+            nuevos_items[index]["producto"] = valor
+            descs = self.mapa_producto_descripciones.get(valor, [])
+            nuevos_items[index]["descripcion"] = descs[0] if descs else ""
+        self.items = nuevos_items
+
+    def seleccionar_descripcion_item(self, index: int, valor: str):
+        nuevos_items = [dict(it) for it in self.items]
+        if valor == OPCION_NUEVO:
+            nuevos_items[index]["descripcion"] = ""
+        else:
+            nuevos_items[index]["descripcion"] = valor
+        self.items = nuevos_items
 
     def actualizar_item(self, index: int, campo: str, valor: str):
+        nuevos_items = [dict(it) for it in self.items]
         if campo in ["cantidad", "precio"]:
             try:
-                self.items[index][campo] = float(valor or 0)
+                nuevos_items[index][campo] = float(valor or 0)
             except ValueError:
-                self.items[index][campo] = 0.0
+                nuevos_items[index][campo] = 0.0
         else:
-            self.items[index][campo] = valor
+            nuevos_items[index][campo] = valor
+        self.items = nuevos_items
 
     @rx.var
     def resumen_totales(self) -> dict[str, str]:
@@ -98,9 +183,6 @@ class PedidoState(rx.State):
             "total": fmt_miles(total, self.moneda),
         }
 
-    # ==========================================================================
-    # BLOQUE 3: PROCESAMIENTO DE IMAGEN CON CLAUDE IA
-    # ==========================================================================
     async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
         if not files:
             yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
@@ -119,9 +201,17 @@ class PedidoState(rx.State):
                 p = extraidos[0]
                 self.fecha = str(p.get("fecha", ""))[:10] or date.today().isoformat()
                 self.moneda = p.get("moneda", "CLP")
-                self.cliente = p.get("cliente", "")
-                self.rut = p.get("rut", "")
-                self.lugar_despacho = p.get("lugar_despacho", "")
+                cli_ia = p.get("cliente", "").strip()
+                desp_ia = p.get("lugar_despacho", "").strip()
+
+                self.cliente = cli_ia
+                self.cliente_sel = cli_ia if cli_ia in self.mapa_cliente_rut else OPCION_NUEVO
+                self.rut = p.get("rut", "") or self.mapa_cliente_rut.get(cli_ia, "")
+
+                self.lugar_despacho = desp_ia
+                desps_cli = self.mapa_cliente_despachos.get(cli_ia, [])
+                self.despacho_sel = desp_ia if desp_ia in desps_cli else OPCION_NUEVO
+
                 self.n_oc = p.get("n_oc", "")
                 self.hes = p.get("hes", "")
                 self.items = [
@@ -140,9 +230,6 @@ class PedidoState(rx.State):
             yield rx.toast.error(f"Error IA: {e}")
         finally:
             self.cargando_ia = False
-    # ==========================================================================
-    # BLOQUE 4: VALIDACIÓN Y GUARDADO DE PEDIDO COMPLETO
-    # ==========================================================================
     def guardar_pedido(self):
         df_actual = cargar_ordenes()
         rut_fmt = formatear_rut_chileno(self.rut)
@@ -191,19 +278,17 @@ class PedidoState(rx.State):
         df_final = pd.concat([df_actual, df_nuevas], ignore_index=True)
         guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
 
-        # Limpiar formulario tras guardar
         self.cliente = ""
+        self.cliente_sel = OPCION_NUEVO
         self.rut = ""
         self.lugar_despacho = ""
+        self.despacho_sel = OPCION_NUEVO
         self.n_oc = ""
         self.hes = ""
         self.items = [{"producto": "", "descripcion": "", "cantidad": 1.0, "precio": 0.0}]
         self.cargar_todo()
         return rx.toast.success("Pedido guardado correctamente.")
 
-    # ==========================================================================
-    # BLOQUE 5: CAMBIO DE FASE A FACTURACIÓN, ELIMINACIÓN Y NOTAS DE CRÉDITO
-    # ==========================================================================
     def enviar_a_facturacion(self, cliente: str, n_oc: str):
         df = cargar_ordenes()
         mask = (df["Cliente"] == cliente) & (df["N_OC"] == n_oc) & (df["Fase"] == "Pendiente")
@@ -274,4 +359,3 @@ class PedidoState(rx.State):
 
         self.cargar_todo()
         return rx.toast.success(f"Nota de Crédito emitida para OC {n_oc}.")
-
