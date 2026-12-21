@@ -13,14 +13,20 @@ def _get_gspread_client():
     creds_json = os.getenv("GOOGLE_CREDENTIALS_JSON")
     if not creds_json:
         raise ValueError("Falta GOOGLE_CREDENTIALS_JSON en .env o variables de entorno.")
-    info = json.loads(creds_json)
-    scopes = [
-        "https://googleapis.com",
-        "https://googleapis.com",
-    ]
 
-    creds = Credentials.from_service_account_info(info, scopes=scopes)
-    return gspread.authorize(creds)
+
+    info = json.loads(creds_json)
+    return gspread.service_account_from_dict(info)
+
+
+# info = json.loads(creds_json)
+    # scopes = [
+    #     "https://googleapis.com",
+    #     "https://googleapis.com",
+    # ]
+
+    # creds = Credentials.from_service_account_info(info, scopes=scopes)
+    # return gspread.authorize(creds)
 
 
 def cargar_hoja(nombre_hoja: str, cols_objetivo: list[str] = COLUMNAS) -> pd.DataFrame:
