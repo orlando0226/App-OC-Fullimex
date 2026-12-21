@@ -192,19 +192,56 @@ def _tab_ia() -> rx.Component:
     )
 
 
-def _fila_detalle_oc(linea: dict[str, Any]) -> rx.Component:
+def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Component:
     return rx.table.row(
-        rx.table.cell(linea["producto"].to(str)),
-        rx.table.cell(linea["descripcion"].to(str)),
-        rx.table.cell(linea["cantidad"].to(str)),
-        rx.table.cell(linea["precio_fmt"].to(str)),
-        rx.table.cell(linea["neto_fmt"].to(str)),
-        rx.table.cell(linea["iva_fmt"].to(str)),
-        rx.table.cell(rx.text(linea["total_fmt"].to(str), weight="medium")),
+        rx.table.cell(
+            rx.input(
+                value=linea["producto"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "producto", v),
+                size="1",
+            )
+        ),
+        rx.table.cell(
+            rx.input(
+                value=linea["descripcion"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "descripcion", v),
+                size="1",
+            )
+        ),
+        rx.table.cell(
+            rx.input(
+                type="number",
+                value=linea["cantidad"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "cantidad", v),
+                size="1",
+                width="75px",
+            )
+        ),
+        rx.table.cell(
+            rx.input(
+                type="number",
+                value=linea["precio"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "precio", v),
+                size="1",
+                width="105px",
+            )
+        ),
+        rx.table.cell(rx.text(linea["neto_fmt"].to(str), size="2")),
+        rx.table.cell(rx.text(linea["iva_fmt"].to(str), size="2")),
+        rx.table.cell(rx.text(linea["total_fmt"].to(str), size="2", weight="medium")),
+        rx.table.cell(
+            rx.button(
+                "X",
+                color_scheme="red",
+                variant="soft",
+                size="1",
+                on_click=lambda: PedidoState.quitar_linea_pendiente(oc_idx, l_idx),
+            )
+        ),
     )
 
 
-def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
+def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
     lineas = oc["lineas"].to(list[dict[str, Any]])
     return rx.card(
         rx.vstack(
@@ -245,7 +282,7 @@ def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
             ),
             rx.accordion.root(
                 rx.accordion.item(
-                    header=rx.text("Ver detalle de productos", size="2", weight="medium", color="blue"),
+                    header=rx.text("Ver / editar detalle de productos", size="2", weight="medium", color="blue"),
                     content=rx.vstack(
                         rx.table.root(
                             rx.table.header(
@@ -257,21 +294,35 @@ def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
                                     rx.table.column_header_cell("Neto"),
                                     rx.table.column_header_cell("IVA (19%)"),
                                     rx.table.column_header_cell("Total"),
+                                    rx.table.column_header_cell(""),
                                 ),
                             ),
                             rx.table.body(
-                                rx.foreach(lineas, _fila_detalle_oc),
+                                rx.foreach(lineas, lambda l, l_idx: _fila_detalle_oc(oc_idx, l, l_idx)),
                             ),
                             width="100%",
                             size="1",
                         ),
                         rx.hstack(
+                            rx.button(
+                                "+ Agregar Línea",
+                                variant="outline",
+                                size="1",
+                                on_click=lambda: PedidoState.agregar_linea_pendiente(oc_idx),
+                            ),
+                            rx.button(
+                                "Guardar Cambios",
+                                color_scheme="blue",
+                                size="1",
+                                on_click=lambda: PedidoState.guardar_edicion_oc(oc_idx),
+                            ),
                             rx.spacer(),
                             rx.text(f"Neto: {oc['neto_fmt']}", size="2", weight="medium"),
                             rx.text(f"IVA: {oc['iva_fmt']}", size="2", weight="medium"),
                             rx.badge(f"Total General: {oc['total_fmt']}", color_scheme="green", size="2"),
                             width="100%",
-                            spacing="4",
+                            spacing="3",
+                            align="center",
                             padding_top="0.5em",
                         ),
                         width="100%",
@@ -293,7 +344,7 @@ def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
 def _tab_pendientes() -> rx.Component:
     return rx.vstack(
         rx.button("Actualizar listado", variant="soft", on_click=PedidoState.cargar_todo),
-        rx.foreach(PedidoState.ocs_pendientes, _card_oc_pendiente),
+        rx.foreach(PedidoState.ocs_pendientes, lambda oc, oc_idx: _card_oc_pendiente(oc, oc_idx)),
         width="100%",
         spacing="3",
     )
