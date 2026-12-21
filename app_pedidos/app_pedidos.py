@@ -348,6 +348,13 @@ def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
                                 size="1",
                                 on_click=lambda: PedidoState.guardar_edicion_oc(oc_idx),
                             ),
+                            rx.button(
+                                "Cancelar",
+                                color_scheme="gray",
+                                variant="soft",
+                                size="1",
+                                on_click=PedidoState.cancelar_edicion_oc,
+                            ),
                             rx.spacer(),
                             rx.text(f"Neto: {oc['neto_fmt']}", size="2", weight="medium"),
                             rx.text(f"IVA: {oc['iva_fmt']}", size="2", weight="medium"),
@@ -436,4 +443,3 @@ def index() -> rx.Component:
     )
 
 app = rx.App()
-
