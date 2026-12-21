@@ -2,7 +2,6 @@ from typing import Any
 import reflex as rx
 from .state import OPCION_NUEVO, PedidoState
 
-
 def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
     prod_str = item["producto"].to(str)
     desc_str = item["descripcion"].to(str)
@@ -80,7 +79,6 @@ def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
         spacing="2",
         align="start",
     )
-
 
 def _formulario_pedido() -> rx.Component:
     return rx.vstack(
@@ -191,7 +189,6 @@ def _tab_ia() -> rx.Component:
         spacing="4",
     )
 
-
 def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Component:
     return rx.table.row(
         rx.table.cell(
@@ -239,7 +236,6 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
             )
         ),
     )
-
 
 def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
     lineas = oc["lineas"].to(list[dict[str, Any]])
@@ -340,7 +336,6 @@ def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
         width="100%",
     )
 
-
 def _tab_pendientes() -> rx.Component:
     return rx.vstack(
         rx.button("Actualizar listado", variant="soft", on_click=PedidoState.cargar_todo),
@@ -348,7 +343,6 @@ def _tab_pendientes() -> rx.Component:
         width="100%",
         spacing="3",
     )
-
 
 def _card_factura(fac: dict[str, Any]) -> rx.Component:
     return rx.card(
@@ -375,7 +369,6 @@ def _card_factura(fac: dict[str, Any]) -> rx.Component:
         width="100%",
     )
 
-
 def _tab_notas_credito() -> rx.Component:
     return rx.vstack(
         rx.button("Actualizar facturas", variant="soft", on_click=PedidoState.cargar_todo),
@@ -383,7 +376,6 @@ def _tab_notas_credito() -> rx.Component:
         width="100%",
         spacing="3",
     )
-
 
 @rx.page(route="/", on_load=PedidoState.cargar_todo)
 def index() -> rx.Component:
@@ -406,6 +398,5 @@ def index() -> rx.Component:
         max_width="1100px",
         padding="2em",
     )
-
 
 app = rx.App()
