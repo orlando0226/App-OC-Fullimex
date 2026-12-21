@@ -1,3 +1,4 @@
+import base64
 from datetime import date, datetime
 import mimetypes
 import pandas as pd
@@ -48,6 +49,7 @@ class PedidoState(rx.State):
     ocs_pendientes: list[dict] = []
     facturas_activas: list[dict] = []
     cargando_ia: bool = False
+    imagen_pegada_preview: str = ""
 
     @rx.var
     def despachos_disponibles(self) -> list[str]:
@@ -376,55 +378,58 @@ class PedidoState(rx.State):
         self.cargar_todo()
         return rx.toast.info("Edición cancelada. Datos restaurados.")
 
-    async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
-        if not files:
-            yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
+    def _cargar_resultado_ia(self, extraidos: list[dict]):
+        p = extraidos[0]
+        self.fecha = str(p.get("fecha", ""))[:10] or date.today().isoformat()
+        self.moneda = p.get("moneda", "CLP")
+        cli_ia = p.get("cliente", "").strip()
+        desp_ia = p.get("lugar_despacho", "").strip()
+
+        self.cliente = cli_ia
+        self.cliente_sel = cli_ia if cli_ia in self.mapa_cliente_rut else OPCION_NUEVO
+        self.rut = p.get("rut", "") or self.mapa_cliente_rut.get(cli_ia, "")
+
+        self.lugar_despacho = desp_ia
+        desps_cli = self.mapa_cliente_despachos.get(cli_ia, [])
+        self.despacho_sel = desp_ia if desp_ia in desps_cli else OPCION_NUEVO
+
+        self.n_oc = p.get("n_oc", "")
+        self.hes = p.get("hes", "")
+        nuevos_items = []
+        for it in extraidos:
+            prod_ia = it.get("producto", "").strip()
+            descs = self.mapa_producto_descripciones.get(prod_ia, [])
+            nuevos_items.append({
+                "producto": prod_ia,
+                "descripcion": it.get("descripcion", ""),
+                "cantidad": float(it.get("cantidad", 1.0)),
+                "precio": float(it.get("precio_unitario", 0.0)),
+                "subtotal_fmt": "",
+                "descs_opciones": descs + [OPCION_NUEVO],
+            })
+        self.items = self._recalcular_subtotales_items(nuevos_items)
+
+    async def procesar_paste_ia(self, data_url: str):
+        if not data_url or not data_url.startswith("data:image"):
             return
 
+        self.imagen_pegada_preview = data_url
         self.cargando_ia = True
         yield
 
         try:
-            file = files[0]
-            data = await file.read()
-            media_type = mimetypes.guess_type(file.filename)[0] or "image/png"
-            extraidos = extraer_pedidos_con_claude(data, media_type)
+            header, b64_data = data_url.split(",", 1)
+            media_type = header.split(";")[0].replace("data:", "") or "image/png"
+            raw_bytes = base64.b64decode(b64_data)
 
+            extraidos = extraer_pedidos_con_claude(raw_bytes, media_type)
             if extraidos:
-                p = extraidos[0]
-                self.fecha = str(p.get("fecha", ""))[:10] or date.today().isoformat()
-                self.moneda = p.get("moneda", "CLP")
-                cli_ia = p.get("cliente", "").strip()
-                desp_ia = p.get("lugar_despacho", "").strip()
-
-                self.cliente = cli_ia
-                self.cliente_sel = cli_ia if cli_ia in self.mapa_cliente_rut else OPCION_NUEVO
-                self.rut = p.get("rut", "") or self.mapa_cliente_rut.get(cli_ia, "")
-
-                self.lugar_despacho = desp_ia
-                desps_cli = self.mapa_cliente_despachos.get(cli_ia, [])
-                self.despacho_sel = desp_ia if desp_ia in desps_cli else OPCION_NUEVO
-
-                self.n_oc = p.get("n_oc", "")
-                self.hes = p.get("hes", "")
-                nuevos_items = []
-                for it in extraidos:
-                    prod_ia = it.get("producto", "").strip()
-                    descs = self.mapa_producto_descripciones.get(prod_ia, [])
-                    nuevos_items.append({
-                        "producto": prod_ia,
-                        "descripcion": it.get("descripcion", ""),
-                        "cantidad": float(it.get("cantidad", 1.0)),
-                        "precio": float(it.get("precio_unitario", 0.0)),
-                        "subtotal_fmt": "",
-                        "descs_opciones": descs + [OPCION_NUEVO],
-                    })
-                self.items = self._recalcular_subtotales_items(nuevos_items)
-                yield rx.toast.success("Datos extraídos con Claude correctamente.")
+                self._cargar_resultado_ia(extraidos)
+                yield rx.toast.success("Captura pegada y procesada con Claude correctamente.")
             else:
-                yield rx.toast.warning("No se detectaron productos en la imagen.")
+                yield rx.toast.warning("No se detectaron productos en la captura.")
         except Exception as e:
-            yield rx.toast.error(f"Error IA: {e}")
+            yield rx.toast.error(f"Error al procesar captura: {e}")
         finally:
             self.cargando_ia = False
     def guardar_pedido(self):
@@ -482,6 +487,7 @@ class PedidoState(rx.State):
         self.despacho_sel = OPCION_NUEVO
         self.n_oc = ""
         self.hes = ""
+        self.imagen_pegada_preview = ""
         self.items = [_nuevo_item_vacio(self.moneda)]
         self.cargar_todo()
         return rx.toast.success("Pedido guardado correctamente.")
