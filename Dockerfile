@@ -20,5 +20,4 @@ RUN reflex init && \
 
 EXPOSE 8080
 
-ENV LOCAL_PING="127.0.0.1:8000/ping"
-CMD ["sh", "-c", "reflex run --env prod --backend-only --backend-port 8000 & until curl -s http://${LOCAL_PING} > /dev/null; do sleep 1; done && caddy run --config /app/Caddyfile --adapter caddyfile"]
+CMD ["sh", "-c", "reflex run --env prod --backend-only --backend-port 8000 & caddy run --config /app/Caddyfile --adapter caddyfile"]
