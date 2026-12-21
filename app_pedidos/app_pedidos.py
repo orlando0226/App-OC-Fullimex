@@ -25,7 +25,7 @@ def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
                     width="100%",
                 ),
             ),
-            width="25%",
+            width="18%",
             spacing="1",
         ),
         rx.vstack(
@@ -45,38 +45,59 @@ def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
                     width="100%",
                 ),
             ),
-            width="27%",
+            width="20%",
             spacing="1",
         ),
         rx.input(
             type="number",
-            placeholder="Cant.",
+            placeholder="Cant. OC",
             value=item["cantidad"].to(str),
             on_change=lambda v: PedidoState.actualizar_item(idx, "cantidad", v),
-            width="12%",
+            width="8%",
         ),
         rx.input(
             type="number",
-            placeholder="Precio Unit.",
+            placeholder="Precio OC",
             value=item["precio"].to(str),
             on_change=lambda v: PedidoState.actualizar_item(idx, "precio", v),
-            width="15%",
+            width="10%",
         ),
         rx.input(
-            value=item["subtotal_fmt"].to(str),
+            value=item["subtotal_oc_fmt"].to(str),
             read_only=True,
             variant="soft",
-            width="15%",
+            width="11%",
+        ),
+        rx.input(
+            type="number",
+            placeholder="Cant. Fact.",
+            value=item["cantidad_fac"].to(str),
+            on_change=lambda v: PedidoState.actualizar_item(idx, "cantidad_fac", v),
+            width="8%",
+        ),
+        rx.input(
+            type="number",
+            placeholder="Precio Fact.",
+            value=item["precio_fac"].to(str),
+            on_change=lambda v: PedidoState.actualizar_item(idx, "precio_fac", v),
+            width="10%",
+        ),
+        rx.input(
+            value=item["subtotal_fac_fmt"].to(str),
+            read_only=True,
+            variant="soft",
+            color_scheme="green",
+            width="11%",
         ),
         rx.button(
             "X",
             color_scheme="red",
             variant="soft",
             on_click=lambda: PedidoState.quitar_item(idx),
-            width="6%",
+            width="4%",
         ),
         width="100%",
-        spacing="2",
+        spacing="1",
         align="start",
     )
 def _formulario_pedido() -> rx.Component:
@@ -142,24 +163,44 @@ def _formulario_pedido() -> rx.Component:
         rx.divider(),
         rx.text("Productos del Pedido", weight="bold"),
         rx.hstack(
-            rx.text("Producto", size="2", weight="medium", color="gray", width="25%"),
-            rx.text("Descripción", size="2", weight="medium", color="gray", width="27%"),
-            rx.text("Cantidad", size="2", weight="medium", color="gray", width="12%"),
-            rx.text("Precio unitario", size="2", weight="medium", color="gray", width="15%"),
-            rx.text("Total", size="2", weight="medium", color="gray", width="15%"),
-            rx.box(width="6%"),
+            rx.text("Producto", size="1", weight="bold", color="gray", width="18%"),
+            rx.text("Descripción", size="1", weight="bold", color="gray", width="20%"),
+            rx.text("Cant. OC", size="1", weight="bold", color="gray", width="8%"),
+            rx.text("Precio OC", size="1", weight="bold", color="gray", width="10%"),
+            rx.text("Total OC", size="1", weight="bold", color="gray", width="11%"),
+            rx.text("Cant. Fact.", size="1", weight="bold", color="green", width="8%"),
+            rx.text("Precio Fact.", size="1", weight="bold", color="green", width="10%"),
+            rx.text("Total Fact.", size="1", weight="bold", color="green", width="11%"),
+            rx.box(width="4%"),
             width="100%",
-            spacing="2",
+            spacing="1",
         ),
         rx.foreach(PedidoState.items, lambda item, idx: _fila_item(item, idx)),
         rx.button("+ Agregar Producto", variant="outline", on_click=PedidoState.agregar_item),
         rx.divider(),
-        rx.text("Total", weight="bold"),
         rx.hstack(
-            rx.badge(f"Neto: {PedidoState.resumen_totales['neto']}", size="3"),
-            rx.badge(f"IVA (19%): {PedidoState.resumen_totales['iva']}", size="3"),
-            rx.badge(f"Total: {PedidoState.resumen_totales['total']}", color_scheme="green", size="3"),
-            spacing="4",
+            rx.vstack(
+                rx.text("Total Orden de Compra", weight="bold", size="2"),
+                rx.hstack(
+                    rx.badge(f"Neto OC: {PedidoState.resumen_totales['neto_oc']}", size="2"),
+                    rx.badge(f"IVA OC: {PedidoState.resumen_totales['iva_oc']}", size="2"),
+                    rx.badge(f"Total OC: {PedidoState.resumen_totales['total_oc']}", color_scheme="blue", size="2"),
+                    spacing="2",
+                ),
+                align="start",
+            ),
+            rx.spacer(),
+            rx.vstack(
+                rx.text("Total a Facturar", weight="bold", size="2", color="green"),
+                rx.hstack(
+                    rx.badge(f"Neto Fact.: {PedidoState.resumen_totales['neto_fac']}", color_scheme="green", variant="soft", size="2"),
+                    rx.badge(f"IVA Fact.: {PedidoState.resumen_totales['iva_fac']}", color_scheme="green", variant="soft", size="2"),
+                    rx.badge(f"Total Fact.: {PedidoState.resumen_totales['total_fac']}", color_scheme="green", size="2"),
+                    spacing="2",
+                ),
+                align="start",
+            ),
+            width="100%",
         ),
         rx.button("Guardar Pedido", color_scheme="blue", size="3", on_click=PedidoState.guardar_pedido),
         width="100%",
@@ -263,7 +304,7 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                     ),
                 ),
                 spacing="1",
-                width="175px",
+                width="140px",
             )
         ),
         rx.table.cell(
@@ -287,7 +328,7 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                     ),
                 ),
                 spacing="1",
-                width="195px",
+                width="150px",
             )
         ),
         rx.table.cell(
@@ -296,7 +337,7 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                 value=linea["cantidad"].to(str),
                 on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "cantidad", v),
                 size="1",
-                width="70px",
+                width="60px",
             )
         ),
         rx.table.cell(
@@ -305,12 +346,30 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                 value=linea["precio"].to(str),
                 on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "precio", v),
                 size="1",
-                width="95px",
+                width="80px",
             )
         ),
-        rx.table.cell(rx.text(linea["neto_fmt"].to(str), size="2")),
-        rx.table.cell(rx.text(linea["iva_fmt"].to(str), size="2")),
-        rx.table.cell(rx.text(linea["total_fmt"].to(str), size="2", weight="medium")),
+        rx.table.cell(rx.text(linea["total_oc_fmt"].to(str), size="1", weight="medium")),
+        rx.table.cell(
+            rx.input(
+                type="number",
+                value=linea["cantidad_fac"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "cantidad_fac", v),
+                size="1",
+                width="60px",
+            )
+        ),
+        rx.table.cell(
+            rx.input(
+                type="number",
+                value=linea["precio_fac"].to(str),
+                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "precio_fac", v),
+                size="1",
+                width="80px",
+            )
+        ),
+        rx.table.cell(rx.text(linea["iva_fac_fmt"].to(str), size="1", color="green")),
+        rx.table.cell(rx.text(linea["total_fac_fmt"].to(str), size="1", weight="bold", color="green")),
         rx.table.cell(
             rx.button(
                 "X",
@@ -334,10 +393,12 @@ def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
                         color="gray",
                     ),
                     rx.hstack(
-                        rx.badge(f"Neto General: {oc['neto_fmt']}", variant="soft"),
-                        rx.badge(f"IVA General: {oc['iva_fmt']}", variant="soft"),
-                        rx.badge(f"Total General: {oc['total_fmt']}", color_scheme="blue"),
+                        rx.badge(f"Total OC: {oc['total_oc_fmt']}", color_scheme="blue", variant="soft"),
+                        rx.badge(f"Neto Fact.: {oc['neto_fac_fmt']}", color_scheme="green", variant="soft"),
+                        rx.badge(f"IVA Fact.: {oc['iva_fac_fmt']}", color_scheme="green", variant="soft"),
+                        rx.badge(f"Total Facturar: {oc['total_fac_fmt']}", color_scheme="green"),
                         spacing="2",
+                        wrap="wrap",
                     ),
                     align="start",
                     spacing="1",
@@ -362,18 +423,20 @@ def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
             ),
             rx.accordion.root(
                 rx.accordion.item(
-                    header=rx.text("Ver / editar detalle de productos", size="2", weight="medium", color="blue"),
+                    header=rx.text("Ver / editar detalle de productos (OC vs Facturar)", size="2", weight="medium", color="blue"),
                     content=rx.vstack(
                         rx.table.root(
                             rx.table.header(
                                 rx.table.row(
                                     rx.table.column_header_cell("Producto"),
                                     rx.table.column_header_cell("Descripción"),
-                                    rx.table.column_header_cell("Cant."),
-                                    rx.table.column_header_cell("Precio Unit."),
-                                    rx.table.column_header_cell("Neto"),
-                                    rx.table.column_header_cell("IVA (19%)"),
-                                    rx.table.column_header_cell("Total"),
+                                    rx.table.column_header_cell("Cant. OC"),
+                                    rx.table.column_header_cell("Precio OC"),
+                                    rx.table.column_header_cell("Total OC"),
+                                    rx.table.column_header_cell("Cant. Fact."),
+                                    rx.table.column_header_cell("Precio Fact."),
+                                    rx.table.column_header_cell("IVA Fact."),
+                                    rx.table.column_header_cell("Total Fact."),
                                     rx.table.column_header_cell(""),
                                 ),
                             ),
@@ -404,11 +467,10 @@ def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
                                 on_click=PedidoState.cancelar_edicion_oc,
                             ),
                             rx.spacer(),
-                            rx.text(f"Neto: {oc['neto_fmt']}", size="2", weight="medium"),
-                            rx.text(f"IVA: {oc['iva_fmt']}", size="2", weight="medium"),
-                            rx.badge(f"Total General: {oc['total_fmt']}", color_scheme="green", size="2"),
+                            rx.badge(f"Total OC: {oc['total_oc_fmt']}", color_scheme="blue", variant="soft", size="2"),
+                            rx.badge(f"Total Facturar: {oc['total_fac_fmt']}", color_scheme="green", size="2"),
                             width="100%",
-                            spacing="3",
+                            spacing="2",
                             align="center",
                             padding_top="0.5em",
                         ),
@@ -441,7 +503,11 @@ def _card_factura(fac: dict[str, Any]) -> rx.Component:
             rx.vstack(
                 rx.text(f"{fac['cliente']} ({fac['rut']})", weight="bold"),
                 rx.text(f"Factura N° {fac['factura']} | OC: {fac['n_oc']} | Fecha: {fac['fecha']}", size="2"),
-                rx.badge(f"Total: {fac['total_fmt']}", color_scheme="purple"),
+                rx.hstack(
+                    rx.badge(f"Total OC: {fac['total_oc_fmt']}", color_scheme="blue", variant="soft"),
+                    rx.badge(f"Total Facturado: {fac['total_fac_fmt']}", color_scheme="purple"),
+                    spacing="2",
+                ),
                 align="start",
             ),
             rx.spacer(),
@@ -486,8 +552,9 @@ def index() -> rx.Component:
             default_value="ia",
             width="100%",
         ),
-        max_width="1100px",
+        max_width="1250px",
         padding="2em",
     )
 
 app = rx.App()
+
