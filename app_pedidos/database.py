@@ -30,7 +30,9 @@ def _get_gspread_client():
 
 
 def cargar_hoja(nombre_hoja: str, cols_objetivo: list[str] = COLUMNAS) -> pd.DataFrame:
-    sheet_id = os.getenv("GOOGLE_SHEET_ID_OC")
+    sheet_id = os.getenv("GOOGLE_SHEET_ID_OC", "").strip()
+    print(f"DEBUG SHEET_ID: [{sheet_id}] (len={len(sheet_id)})")
+
     try:
         gc = _get_gspread_client()
         ws = gc.open_by_key(sheet_id).worksheet(nombre_hoja)
@@ -66,7 +68,9 @@ def cargar_ordenes() -> pd.DataFrame:
     return cargar_hoja(HOJA_ORDENES, COLUMNAS)
 
 def guardar_hoja(nombre_hoja: str, df: pd.DataFrame, cols_objetivo: list[str]):
-    sheet_id = os.getenv("GOOGLE_SHEET_ID_OC")
+    sheet_id = os.getenv("GOOGLE_SHEET_ID_OC", "").strip()
+    print(f"DEBUG SHEET_ID: [{sheet_id}] (len={len(sheet_id)})")
+
     gc = _get_gspread_client()
     ws = gc.open_by_key(sheet_id).worksheet(nombre_hoja)
     df_clean = df[cols_objetivo].fillna("")
