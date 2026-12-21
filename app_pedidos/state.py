@@ -17,6 +17,17 @@ from .utils import (
 OPCION_NUEVO = "+ Nuevo..."
 
 
+def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
+    return {
+        "producto": "",
+        "descripcion": "",
+        "cantidad": 1.0,
+        "precio": 0.0,
+        "subtotal_fmt": fmt_miles(0, moneda),
+        "descs_opciones": [OPCION_NUEVO],
+    }
+
+
 class PedidoState(rx.State):
     fecha: str = date.today().isoformat()
     moneda: str = "CLP"
@@ -25,15 +36,7 @@ class PedidoState(rx.State):
     lugar_despacho: str = ""
     n_oc: str = ""
     hes: str = ""
-    items: list[dict] = [
-        {
-            "producto": "",
-            "descripcion": "",
-            "cantidad": 1.0,
-            "precio": 0.0,
-            "descs_opciones": [OPCION_NUEVO],
-        }
-    ]
+    items: list[dict] = [_nuevo_item_vacio("CLP")]
 
     mapa_cliente_rut: dict[str, str] = {}
     mapa_cliente_despachos: dict[str, list[str]] = {}
@@ -54,7 +57,6 @@ class PedidoState(rx.State):
             desps = self.mapa_cliente_despachos[self.cliente_sel]
             return desps + [OPCION_NUEVO]
         return [OPCION_NUEVO]
-
     def cargar_todo(self):
         df = cargar_ordenes()
 
@@ -117,6 +119,17 @@ class PedidoState(rx.State):
                 "total_fmt": fmt_miles(primera["Total_Pedido"], primera["Moneda"]),
             })
         self.facturas_activas = res_fac
+
+    def _recalcular_subtotales_items(self, lista_items: list[dict]) -> list[dict]:
+        dec = 4 if self.moneda == "UF" else 0
+        for it in lista_items:
+            sub = round(float(it.get("cantidad", 0)) * float(it.get("precio", 0)), dec)
+            it["subtotal_fmt"] = fmt_miles(sub, self.moneda)
+        return lista_items
+
+    def set_moneda_y_recalcular(self, valor: str):
+        self.moneda = valor
+        self.items = self._recalcular_subtotales_items([dict(it) for it in self.items])
     def seleccionar_cliente(self, valor: str):
         self.cliente_sel = valor
         if valor == OPCION_NUEVO:
@@ -143,16 +156,7 @@ class PedidoState(rx.State):
             self.lugar_despacho = valor
 
     def agregar_item(self):
-        self.items = [
-            *self.items,
-            {
-                "producto": "",
-                "descripcion": "",
-                "cantidad": 1.0,
-                "precio": 0.0,
-                "descs_opciones": [OPCION_NUEVO],
-            },
-        ]
+        self.items = [*self.items, _nuevo_item_vacio(self.moneda)]
 
     def quitar_item(self, index: int):
         if len(self.items) > 1:
@@ -188,7 +192,7 @@ class PedidoState(rx.State):
                 nuevos_items[index][campo] = 0.0
         else:
             nuevos_items[index][campo] = valor
-        self.items = nuevos_items
+        self.items = self._recalcular_subtotales_items(nuevos_items)
 
     @rx.var
     def resumen_totales(self) -> dict[str, str]:
@@ -201,7 +205,6 @@ class PedidoState(rx.State):
             "iva": fmt_miles(iva, self.moneda),
             "total": fmt_miles(total, self.moneda),
         }
-
     async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
         if not files:
             yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
@@ -242,9 +245,10 @@ class PedidoState(rx.State):
                         "descripcion": it.get("descripcion", ""),
                         "cantidad": float(it.get("cantidad", 1.0)),
                         "precio": float(it.get("precio_unitario", 0.0)),
+                        "subtotal_fmt": "",
                         "descs_opciones": descs + [OPCION_NUEVO],
                     })
-                self.items = nuevos_items
+                self.items = self._recalcular_subtotales_items(nuevos_items)
                 yield rx.toast.success("Datos extraídos con Claude correctamente.")
             else:
                 yield rx.toast.warning("No se detectaron productos en la imagen.")
@@ -252,6 +256,7 @@ class PedidoState(rx.State):
             yield rx.toast.error(f"Error IA: {e}")
         finally:
             self.cargando_ia = False
+
     def guardar_pedido(self):
         df_actual = cargar_ordenes()
         rut_fmt = formatear_rut_chileno(self.rut)
@@ -307,15 +312,7 @@ class PedidoState(rx.State):
         self.despacho_sel = OPCION_NUEVO
         self.n_oc = ""
         self.hes = ""
-        self.items = [
-            {
-                "producto": "",
-                "descripcion": "",
-                "cantidad": 1.0,
-                "precio": 0.0,
-                "descs_opciones": [OPCION_NUEVO],
-            }
-        ]
+        self.items = [_nuevo_item_vacio(self.moneda)]
         self.cargar_todo()
         return rx.toast.success("Pedido guardado correctamente.")
 
