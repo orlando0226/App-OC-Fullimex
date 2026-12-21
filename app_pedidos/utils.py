@@ -1,4 +1,5 @@
 from datetime import datetime
+import re
 import pandas as pd
 
 
@@ -30,6 +31,17 @@ def formatear_rut_chileno(rut: str) -> str:
     except ValueError:
         cuerpo_fmt = cuerpo
     return f"{cuerpo_fmt}-{dv}"
+
+
+def descomponer_referencia(texto: str) -> tuple[str, str]:
+    txt = str(texto or "").strip()
+    if not txt:
+        return "", ""
+    m_hes = re.search(r"(?:HES|H\.E\.S\.)[\s:#-]*([A-Za-z0-9-]+)", txt, re.IGNORECASE)
+    m_oc = re.search(r"(?:OC|O\.C\.|ORDEN)[\s:#-]*([A-Za-z0-9-]+)", txt, re.IGNORECASE)
+    hes = m_hes.group(1).strip() if m_hes else ""
+    oc = m_oc.group(1).strip() if m_oc else txt
+    return oc, hes
 
 
 def oc_ya_existe(df: pd.DataFrame, cliente: str, n_oc: str) -> bool:
