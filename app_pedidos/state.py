@@ -668,3 +668,4 @@ class PedidoState(rx.State):
 
         self.cargar_todo()
         return rx.toast.success(f"Nota de Crédito emitida para OC {n_oc}.")
+
