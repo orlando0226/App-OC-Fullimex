@@ -372,6 +372,10 @@ class PedidoState(rx.State):
         self.cargar_todo()
         return rx.toast.success(f"Cambios guardados en OC {oc['n_oc']}.")
 
+    def cancelar_edicion_oc(self):
+        self.cargar_todo()
+        return rx.toast.info("Edición cancelada. Datos restaurados.")
+
     async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
         if not files:
             yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
