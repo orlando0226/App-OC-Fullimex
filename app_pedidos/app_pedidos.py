@@ -166,21 +166,69 @@ def _formulario_pedido() -> rx.Component:
         spacing="3",
     )
 def _tab_ia() -> rx.Component:
+    script_paste = rx.script(
+        """
+        document.addEventListener('paste', function(e) {
+            const items = (e.clipboardData || window.clipboardData).items;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    const reader = new FileReader();
+                    reader.onload = function(event) {
+                        const input = document.getElementById('hidden_paste_input');
+                        if (input) {
+                            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                            nativeSetter.call(input, event.target.result);
+                            input.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                    };
+                    reader.readAsDataURL(blob);
+                }
+            }
+        });
+        """
+    )
+
     return rx.vstack(
-        rx.upload(
+        script_paste,
+        rx.input(
+            id="hidden_paste_input",
+            on_change=PedidoState.procesar_paste_ia,
+            display="none",
+        ),
+        rx.box(
             rx.vstack(
-                rx.button("Seleccionar imagen de OC / Pedido"),
-                rx.text("Arrastra una captura de pantalla aquí", size="2", color="gray"),
+                rx.text("Pega tu captura de pantalla aquí (Ctrl + V / Cmd + V)", weight="bold", size="3"),
+                rx.text(
+                    "Saca un screenshot del correo o de la OC y presiona Ctrl+V en cualquier parte de esta pantalla.",
+                    size="2",
+                    color="gray",
+                ),
+                rx.cond(
+                    PedidoState.cargando_ia,
+                    rx.hstack(
+                        rx.spinner(size="2"),
+                        rx.text("Analizando captura con Claude IA...", color="blue", weight="medium"),
+                        spacing="2",
+                    ),
+                ),
+                rx.cond(
+                    PedidoState.imagen_pegada_preview != "",
+                    rx.image(
+                        src=PedidoState.imagen_pegada_preview,
+                        max_height="180px",
+                        border_radius="8px",
+                        border="1px solid #ddd",
+                    ),
+                ),
+                align="center",
+                spacing="2",
             ),
-            id="upload_oc",
-            border="1px dashed gray",
+            border="2px dashed #3b82f6",
+            background_color="#f8fafc",
+            border_radius="10px",
             padding="2em",
             width="100%",
-        ),
-        rx.button(
-            "Extraer datos con Claude IA",
-            loading=PedidoState.cargando_ia,
-            on_click=PedidoState.procesar_imagen_ia(rx.upload_files(upload_id="upload_oc")),
         ),
         rx.divider(),
         _formulario_pedido(),
