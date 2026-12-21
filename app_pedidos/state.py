@@ -23,7 +23,10 @@ def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
         "descripcion": "",
         "cantidad": 1.0,
         "precio": 0.0,
-        "subtotal_fmt": fmt_miles(0, moneda),
+        "subtotal_oc_fmt": fmt_miles(0, moneda),
+        "cantidad_fac": 1.0,
+        "precio_fac": 0.0,
+        "subtotal_fac_fmt": fmt_miles(0, moneda),
         "descs_opciones": [OPCION_NUEVO],
     }
 
@@ -97,32 +100,53 @@ class PedidoState(rx.State):
             mon = str(primera["Moneda"]).strip().upper()
             dec = 4 if mon == "UF" else 0
             lineas = []
-            neto_general = 0.0
+            neto_oc_gen = 0.0
+            neto_fac_gen = 0.0
 
             for _, r in grp.iterrows():
                 prod_val = str(r.get("Producto", "")).strip()
-                cant_val = float(r.get("Cantidad", 0) or 0)
-                precio_val = float(r.get("Precio_Unitario", 0) or 0)
-                neto_linea = round(cant_val * precio_val, dec)
-                iva_linea = round(neto_linea * 0.19, dec)
-                total_linea = round(neto_linea + iva_linea, dec)
-                neto_general += neto_linea
+                cant_oc = float(r.get("Cantidad", 0) or 0)
+                precio_oc = float(r.get("Precio_Unitario", 0) or 0)
+
+                raw_cf = str(r.get("Cantidad_Facturar", "")).strip()
+                raw_pf = str(r.get("Precio_Facturar", "")).strip()
+                cant_fac = float(raw_cf) if raw_cf not in ["", "nan", "None"] else cant_oc
+                precio_fac = float(raw_pf) if raw_pf not in ["", "nan", "None"] else precio_oc
+
+                neto_l_oc = round(cant_oc * precio_oc, dec)
+                iva_l_oc = round(neto_l_oc * 0.19, dec)
+                tot_l_oc = round(neto_l_oc + iva_l_oc, dec)
+                neto_oc_gen += neto_l_oc
+
+                neto_l_fac = round(cant_fac * precio_fac, dec)
+                iva_l_fac = round(neto_l_fac * 0.19, dec)
+                tot_l_fac = round(neto_l_fac + iva_l_fac, dec)
+                neto_fac_gen += neto_l_fac
 
                 descs_prod = self.mapa_producto_descripciones.get(prod_val, [])
                 lineas.append({
                     "producto": prod_val,
                     "descripcion": str(r.get("Descripcion", "")).strip(),
-                    "cantidad": cant_val,
-                    "precio": precio_val,
-                    "neto_fmt": fmt_miles(neto_linea, mon),
-                    "iva_fmt": fmt_miles(iva_linea, mon),
-                    "total_fmt": fmt_miles(total_linea, mon),
+                    "cantidad": cant_oc,
+                    "precio": precio_oc,
+                    "neto_oc_fmt": fmt_miles(neto_l_oc, mon),
+                    "iva_oc_fmt": fmt_miles(iva_l_oc, mon),
+                    "total_oc_fmt": fmt_miles(tot_l_oc, mon),
+                    "cantidad_fac": cant_fac,
+                    "precio_fac": precio_fac,
+                    "neto_fac_fmt": fmt_miles(neto_l_fac, mon),
+                    "iva_fac_fmt": fmt_miles(iva_l_fac, mon),
+                    "total_fac_fmt": fmt_miles(tot_l_fac, mon),
                     "descs_opciones": descs_prod + [OPCION_NUEVO],
                 })
 
-            neto_general = round(neto_general, dec)
-            iva_general = round(neto_general * 0.19, dec)
-            total_general = round(neto_general + iva_general, dec)
+            neto_oc_gen = round(neto_oc_gen, dec)
+            iva_oc_gen = round(neto_oc_gen * 0.19, dec)
+            total_oc_gen = round(neto_oc_gen + iva_oc_gen, dec)
+
+            neto_fac_gen = round(neto_fac_gen, dec)
+            iva_fac_gen = round(neto_fac_gen * 0.19, dec)
+            total_fac_gen = round(neto_fac_gen + iva_fac_gen, dec)
 
             resumen.append({
                 "cliente": cli,
@@ -133,9 +157,12 @@ class PedidoState(rx.State):
                 "fecha": primera["Fecha"],
                 "despacho": primera["Lugar_Despacho"],
                 "moneda": mon,
-                "neto_fmt": fmt_miles(neto_general, mon),
-                "iva_fmt": fmt_miles(iva_general, mon),
-                "total_fmt": fmt_miles(total_general, mon),
+                "neto_oc_fmt": fmt_miles(neto_oc_gen, mon),
+                "iva_oc_fmt": fmt_miles(iva_oc_gen, mon),
+                "total_oc_fmt": fmt_miles(total_oc_gen, mon),
+                "neto_fac_fmt": fmt_miles(neto_fac_gen, mon),
+                "iva_fac_fmt": fmt_miles(iva_fac_gen, mon),
+                "total_fac_fmt": fmt_miles(total_fac_gen, mon),
                 "lineas": lineas,
             })
         self.ocs_pendientes = resumen
@@ -145,20 +172,27 @@ class PedidoState(rx.State):
         res_fac = []
         for (cli, oc, fac), grp in facs.groupby(["Cliente", "N_OC", "Factura"], sort=False):
             primera = grp.iloc[0]
+            mon = primera["Moneda"]
+            tot_fac_val = primera.get("Total_Facturar", "")
+            if str(tot_fac_val).strip() in ["", "nan", "None", "0", "0.0"]:
+                tot_fac_val = primera["Total_Pedido"]
             res_fac.append({
                 "cliente": cli,
                 "rut": primera["RUT"],
                 "n_oc": oc,
                 "factura": str(fac),
                 "fecha": primera["Fecha"],
-                "total_fmt": fmt_miles(primera["Total_Pedido"], primera["Moneda"]),
+                "total_oc_fmt": fmt_miles(primera["Total_Pedido"], mon),
+                "total_fac_fmt": fmt_miles(tot_fac_val, mon),
             })
         self.facturas_activas = res_fac
     def _recalcular_subtotales_items(self, lista_items: list[dict]) -> list[dict]:
         dec = 4 if self.moneda == "UF" else 0
         for it in lista_items:
-            sub = round(float(it.get("cantidad", 0)) * float(it.get("precio", 0)), dec)
-            it["subtotal_fmt"] = fmt_miles(sub, self.moneda)
+            sub_oc = round(float(it.get("cantidad", 0)) * float(it.get("precio", 0)), dec)
+            sub_fac = round(float(it.get("cantidad_fac", 0)) * float(it.get("precio_fac", 0)), dec)
+            it["subtotal_oc_fmt"] = fmt_miles(sub_oc, self.moneda)
+            it["subtotal_fac_fmt"] = fmt_miles(sub_fac, self.moneda)
         return lista_items
 
     def set_moneda_y_recalcular(self, valor: str):
@@ -220,11 +254,16 @@ class PedidoState(rx.State):
 
     def actualizar_item(self, index: int, campo: str, valor: str):
         nuevos_items = [dict(it) for it in self.items]
-        if campo in ["cantidad", "precio"]:
+        if campo in ["cantidad", "precio", "cantidad_fac", "precio_fac"]:
             try:
-                nuevos_items[index][campo] = float(valor or 0)
+                num = float(valor or 0)
             except ValueError:
-                nuevos_items[index][campo] = 0.0
+                num = 0.0
+            nuevos_items[index][campo] = num
+            if campo == "cantidad":
+                nuevos_items[index]["cantidad_fac"] = num
+            elif campo == "precio":
+                nuevos_items[index]["precio_fac"] = num
         else:
             nuevos_items[index][campo] = valor
         self.items = self._recalcular_subtotales_items(nuevos_items)
@@ -232,39 +271,70 @@ class PedidoState(rx.State):
     @rx.var
     def resumen_totales(self) -> dict[str, str]:
         dec = 4 if self.moneda == "UF" else 0
-        neto = round(sum(float(i["cantidad"]) * float(i["precio"]) for i in self.items), dec)
-        iva = round(neto * 0.19, dec)
-        total = round(neto + iva, dec)
+        neto_oc = round(sum(float(i["cantidad"]) * float(i["precio"]) for i in self.items), dec)
+        iva_oc = round(neto_oc * 0.19, dec)
+        total_oc = round(neto_oc + iva_oc, dec)
+
+        neto_fac = round(sum(float(i["cantidad_fac"]) * float(i["precio_fac"]) for i in self.items), dec)
+        iva_fac = round(neto_fac * 0.19, dec)
+        total_fac = round(neto_fac + iva_fac, dec)
+
         return {
-            "neto": fmt_miles(neto, self.moneda),
-            "iva": fmt_miles(iva, self.moneda),
-            "total": fmt_miles(total, self.moneda),
+            "neto_oc": fmt_miles(neto_oc, self.moneda),
+            "iva_oc": fmt_miles(iva_oc, self.moneda),
+            "total_oc": fmt_miles(total_oc, self.moneda),
+            "neto_fac": fmt_miles(neto_fac, self.moneda),
+            "iva_fac": fmt_miles(iva_fac, self.moneda),
+            "total_fac": fmt_miles(total_fac, self.moneda),
         }
     def _recalcular_oc_pendiente(self, oc_dict: dict) -> dict:
         mon = str(oc_dict.get("moneda", "CLP")).strip().upper()
         dec = 4 if mon == "UF" else 0
-        neto_general = 0.0
+        neto_oc_gen = 0.0
+        neto_fac_gen = 0.0
         nuevas_lineas = []
+
         for l in oc_dict["lineas"]:
             ld = dict(l)
-            cant_val = float(ld.get("cantidad", 0) or 0)
-            precio_val = float(ld.get("precio", 0) or 0)
-            neto_linea = round(cant_val * precio_val, dec)
-            iva_linea = round(neto_linea * 0.19, dec)
-            total_linea = round(neto_linea + iva_linea, dec)
-            neto_general += neto_linea
-            ld["neto_fmt"] = fmt_miles(neto_linea, mon)
-            ld["iva_fmt"] = fmt_miles(iva_linea, mon)
-            ld["total_fmt"] = fmt_miles(total_linea, mon)
+            c_oc = float(ld.get("cantidad", 0) or 0)
+            p_oc = float(ld.get("precio", 0) or 0)
+            n_oc = round(c_oc * p_oc, dec)
+            i_oc = round(n_oc * 0.19, dec)
+            t_oc = round(n_oc + i_oc, dec)
+            neto_oc_gen += n_oc
+
+            c_fac = float(ld.get("cantidad_fac", 0) or 0)
+            p_fac = float(ld.get("precio_fac", 0) or 0)
+            n_fac = round(c_fac * p_fac, dec)
+            i_fac = round(n_fac * 0.19, dec)
+            t_fac = round(n_fac + i_fac, dec)
+            neto_fac_gen += n_fac
+
+            ld["neto_oc_fmt"] = fmt_miles(n_oc, mon)
+            ld["iva_oc_fmt"] = fmt_miles(i_oc, mon)
+            ld["total_oc_fmt"] = fmt_miles(t_oc, mon)
+
+            ld["neto_fac_fmt"] = fmt_miles(n_fac, mon)
+            ld["iva_fac_fmt"] = fmt_miles(i_fac, mon)
+            ld["total_fac_fmt"] = fmt_miles(t_fac, mon)
             nuevas_lineas.append(ld)
 
-        neto_general = round(neto_general, dec)
-        iva_general = round(neto_general * 0.19, dec)
-        total_general = round(neto_general + iva_general, dec)
+        neto_oc_gen = round(neto_oc_gen, dec)
+        iva_oc_gen = round(neto_oc_gen * 0.19, dec)
+        total_oc_gen = round(neto_oc_gen + iva_oc_gen, dec)
+
+        neto_fac_gen = round(neto_fac_gen, dec)
+        iva_fac_gen = round(neto_fac_gen * 0.19, dec)
+        total_fac_gen = round(neto_fac_gen + iva_fac_gen, dec)
+
         oc_dict["lineas"] = nuevas_lineas
-        oc_dict["neto_fmt"] = fmt_miles(neto_general, mon)
-        oc_dict["iva_fmt"] = fmt_miles(iva_general, mon)
-        oc_dict["total_fmt"] = fmt_miles(total_general, mon)
+        oc_dict["neto_oc_fmt"] = fmt_miles(neto_oc_gen, mon)
+        oc_dict["iva_oc_fmt"] = fmt_miles(iva_oc_gen, mon)
+        oc_dict["total_oc_fmt"] = fmt_miles(total_oc_gen, mon)
+
+        oc_dict["neto_fac_fmt"] = fmt_miles(neto_fac_gen, mon)
+        oc_dict["iva_fac_fmt"] = fmt_miles(iva_fac_gen, mon)
+        oc_dict["total_fac_fmt"] = fmt_miles(total_fac_gen, mon)
         return oc_dict
 
     def seleccionar_producto_pendiente(self, oc_idx: int, l_idx: int, valor: str):
@@ -295,11 +365,12 @@ class PedidoState(rx.State):
     def actualizar_linea_pendiente(self, oc_idx: int, l_idx: int, campo: str, valor: str):
         ocs = [dict(o) for o in self.ocs_pendientes]
         lineas = [dict(l) for l in ocs[oc_idx]["lineas"]]
-        if campo in ["cantidad", "precio"]:
+        if campo in ["cantidad", "precio", "cantidad_fac", "precio_fac"]:
             try:
-                lineas[l_idx][campo] = float(valor or 0)
+                num = float(valor or 0)
             except ValueError:
-                lineas[l_idx][campo] = 0.0
+                num = 0.0
+            lineas[l_idx][campo] = num
         else:
             lineas[l_idx][campo] = valor
         ocs[oc_idx]["lineas"] = lineas
@@ -316,9 +387,14 @@ class PedidoState(rx.State):
                 "descripcion": "",
                 "cantidad": 1.0,
                 "precio": 0.0,
-                "neto_fmt": fmt_miles(0, mon),
-                "iva_fmt": fmt_miles(0, mon),
-                "total_fmt": fmt_miles(0, mon),
+                "neto_oc_fmt": fmt_miles(0, mon),
+                "iva_oc_fmt": fmt_miles(0, mon),
+                "total_oc_fmt": fmt_miles(0, mon),
+                "cantidad_fac": 1.0,
+                "precio_fac": 0.0,
+                "neto_fac_fmt": fmt_miles(0, mon),
+                "iva_fac_fmt": fmt_miles(0, mon),
+                "total_fac_fmt": fmt_miles(0, mon),
                 "descs_opciones": [OPCION_NUEVO],
             },
         ]
@@ -364,6 +440,12 @@ class PedidoState(rx.State):
                 "Monto_Neto_Pedido": 0.0,
                 "IVA_Pedido": 0.0,
                 "Total_Pedido": 0.0,
+                "Cantidad_Facturar": float(l["cantidad_fac"]),
+                "Precio_Facturar": float(l["precio_fac"]),
+                "Neto_Facturar_Linea": 0.0,
+                "Monto_Neto_Facturar": 0.0,
+                "IVA_Facturar": 0.0,
+                "Total_Facturar": 0.0,
                 "Fase": "Pendiente",
                 "Nota_Credito_Ref": "",
             })
@@ -399,12 +481,17 @@ class PedidoState(rx.State):
         for it in extraidos:
             prod_ia = it.get("producto", "").strip()
             descs = self.mapa_producto_descripciones.get(prod_ia, [])
+            c_val = float(it.get("cantidad", 1.0))
+            p_val = float(it.get("precio_unitario", 0.0))
             nuevos_items.append({
                 "producto": prod_ia,
                 "descripcion": it.get("descripcion", ""),
-                "cantidad": float(it.get("cantidad", 1.0)),
-                "precio": float(it.get("precio_unitario", 0.0)),
-                "subtotal_fmt": "",
+                "cantidad": c_val,
+                "precio": p_val,
+                "subtotal_oc_fmt": "",
+                "cantidad_fac": c_val,
+                "precio_fac": p_val,
+                "subtotal_fac_fmt": "",
                 "descs_opciones": descs + [OPCION_NUEVO],
             })
         self.items = self._recalcular_subtotales_items(nuevos_items)
@@ -472,6 +559,12 @@ class PedidoState(rx.State):
                 "Monto_Neto_Pedido": 0.0,
                 "IVA_Pedido": 0.0,
                 "Total_Pedido": 0.0,
+                "Cantidad_Facturar": float(it["cantidad_fac"]),
+                "Precio_Facturar": float(it["precio_fac"]),
+                "Neto_Facturar_Linea": 0.0,
+                "Monto_Neto_Facturar": 0.0,
+                "IVA_Facturar": 0.0,
+                "Total_Facturar": 0.0,
                 "Fase": "Pendiente",
                 "Nota_Credito_Ref": "",
             })
@@ -506,6 +599,7 @@ class PedidoState(rx.State):
         guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
         self.cargar_todo()
         return rx.toast.info(f"OC {n_oc} eliminada.")
+
     def emitir_nota_credito(self, cliente: str, n_oc: str, factura: str):
         df_fac = cargar_hoja(HOJA_FACTURAS, COLUMNAS_FACTURAS)
         cond = (
@@ -523,6 +617,13 @@ class PedidoState(rx.State):
         filas_nc = []
 
         for idx, r in df_target.iterrows():
+            c_fac = float(r.get("Cantidad_Facturar", 0) or r.get("Cantidad", 0))
+            p_fac = float(r.get("Precio_Facturar", 0) or r.get("Precio_Unitario", 0))
+            n_fac = float(r.get("Neto_Facturar_Linea", 0) or r.get("Precio_Total_Linea", 0))
+            mn_fac = float(r.get("Monto_Neto_Facturar", 0) or r.get("Monto_Neto_Pedido", 0))
+            iv_fac = float(r.get("IVA_Facturar", 0) or r.get("IVA_Pedido", 0))
+            tot_fac = float(r.get("Total_Facturar", 0) or r.get("Total_Pedido", 0))
+
             filas_nc.append({
                 "ID_Pedido": f"NC-{ts}-{idx}",
                 "N_OC": str(r["N_OC"]).strip(),
@@ -540,6 +641,12 @@ class PedidoState(rx.State):
                 "Monto_Neto_Pedido": -abs(float(r["Monto_Neto_Pedido"])),
                 "IVA_Pedido": -abs(float(r["IVA_Pedido"])),
                 "Total_Pedido": -abs(float(r["Total_Pedido"])),
+                "Cantidad_Facturar": -abs(c_fac),
+                "Precio_Facturar": p_fac,
+                "Neto_Facturar_Linea": -abs(n_fac),
+                "Monto_Neto_Facturar": -abs(mn_fac),
+                "IVA_Facturar": -abs(iv_fac),
+                "Total_Facturar": -abs(tot_fac),
                 "Fase": "Nota de Credito",
                 "Factura": str(r["Factura"]).strip(),
                 "Nota de Credito": "",
