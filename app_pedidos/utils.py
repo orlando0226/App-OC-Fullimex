@@ -49,21 +49,60 @@ def descomponer_referencia(texto_ref) -> tuple[str, str]:
 def recalcular_totales_df(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
+
     df = df.copy()
+    for col in [
+        "Cantidad",
+        "Precio_Unitario",
+        "Precio_Total_Linea",
+        "Monto_Neto_Pedido",
+        "IVA_Pedido",
+        "Total_Pedido",
+        "Cantidad_Facturar",
+        "Precio_Facturar",
+        "Neto_Facturar_Linea",
+        "Monto_Neto_Facturar",
+        "IVA_Facturar",
+        "Total_Facturar",
+    ]:
+        if col not in df.columns:
+            df[col] = 0.0
+        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+
     for idx, row in df.iterrows():
-        cant = float(row.get("Cantidad", 0) or 0)
-        precio = float(row.get("Precio_Unitario", 0) or 0)
-        moneda = str(row.get("Moneda", "CLP")).strip().upper()
-        dec = 4 if moneda == "UF" else 0
-        neto = round(cant * precio, dec)
-        iva = round(neto * 0.19, dec)
-        df.at[idx, "Cantidad"] = cant
-        df.at[idx, "Precio_Unitario"] = precio
-        df.at[idx, "Precio_Total_Linea"] = neto
-        df.at[idx, "Monto_Neto_Pedido"] = neto
-        df.at[idx, "IVA_Pedido"] = iva
-        df.at[idx, "Total_Pedido"] = round(neto + iva, dec)
+        mon = str(row.get("Moneda", "CLP")).strip().upper()
+        dec = 4 if mon == "UF" else 0
+        c_oc = float(row["Cantidad"])
+        p_oc = float(row["Precio_Unitario"])
+        df.at[idx, "Precio_Total_Linea"] = round(c_oc * p_oc, dec)
+
+        c_fac = float(row["Cantidad_Facturar"])
+        p_fac = float(row["Precio_Facturar"])
+        df.at[idx, "Neto_Facturar_Linea"] = round(c_fac * p_fac, dec)
+
+    for (cli, oc), grp in df.groupby(["Cliente", "N_OC"], sort=False):
+        mon = str(grp.iloc[0].get("Moneda", "CLP")).strip().upper()
+        dec = 4 if mon == "UF" else 0
+
+        neto_oc = round(grp["Precio_Total_Linea"].sum(), dec)
+        iva_oc = round(neto_oc * 0.19, dec)
+        total_oc = round(neto_oc + iva_oc, dec)
+
+        neto_fac = round(grp["Neto_Facturar_Linea"].sum(), dec)
+        iva_fac = round(neto_fac * 0.19, dec)
+        total_fac = round(neto_fac + iva_fac, dec)
+
+        mask = (df["Cliente"] == cli) & (df["N_OC"] == oc)
+        df.loc[mask, "Monto_Neto_Pedido"] = neto_oc
+        df.loc[mask, "IVA_Pedido"] = iva_oc
+        df.loc[mask, "Total_Pedido"] = total_oc
+
+        df.loc[mask, "Monto_Neto_Facturar"] = neto_fac
+        df.loc[mask, "IVA_Facturar"] = iva_fac
+        df.loc[mask, "Total_Facturar"] = total_fac
+
     return df
+
 
 def validar_unicidad_cliente_rut(df: pd.DataFrame, cliente_nuevo: str, rut_nuevo: str) -> list[str]:
     if df.empty:
