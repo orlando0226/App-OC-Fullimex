@@ -102,8 +102,6 @@ class PedidoState(rx.State):
             for _, r in grp.iterrows():
                 cant_val = float(r.get("Cantidad", 0) or 0)
                 precio_val = float(r.get("Precio_Unitario", 0) or 0)
-                cant_str = str(int(cant_val)) if cant_val.is_integer() else str(cant_val)
-
                 neto_linea = round(cant_val * precio_val, dec)
                 iva_linea = round(neto_linea * 0.19, dec)
                 total_linea = round(neto_linea + iva_linea, dec)
@@ -112,8 +110,8 @@ class PedidoState(rx.State):
                 lineas.append({
                     "producto": str(r.get("Producto", "")),
                     "descripcion": str(r.get("Descripcion", "")),
-                    "cantidad": cant_str,
-                    "precio_fmt": fmt_miles(precio_val, mon),
+                    "cantidad": cant_val,
+                    "precio": precio_val,
                     "neto_fmt": fmt_miles(neto_linea, mon),
                     "iva_fmt": fmt_miles(iva_linea, mon),
                     "total_fmt": fmt_miles(total_linea, mon),
@@ -128,6 +126,7 @@ class PedidoState(rx.State):
                 "rut": primera["RUT"],
                 "n_oc": oc,
                 "hes": str(primera.get("HES", "")).strip() or "Sin HES",
+                "hes_raw": str(primera.get("HES", "")).strip(),
                 "fecha": primera["Fecha"],
                 "despacho": primera["Lugar_Despacho"],
                 "moneda": mon,
@@ -238,6 +237,115 @@ class PedidoState(rx.State):
             "iva": fmt_miles(iva, self.moneda),
             "total": fmt_miles(total, self.moneda),
         }
+
+    def _recalcular_oc_pendiente(self, oc_dict: dict) -> dict:
+        mon = str(oc_dict.get("moneda", "CLP")).strip().upper()
+        dec = 4 if mon == "UF" else 0
+        neto_general = 0.0
+        nuevas_lineas = []
+        for l in oc_dict["lineas"]:
+            ld = dict(l)
+            cant_val = float(ld.get("cantidad", 0) or 0)
+            precio_val = float(ld.get("precio", 0) or 0)
+            neto_linea = round(cant_val * precio_val, dec)
+            iva_linea = round(neto_linea * 0.19, dec)
+            total_linea = round(neto_linea + iva_linea, dec)
+            neto_general += neto_linea
+            ld["neto_fmt"] = fmt_miles(neto_linea, mon)
+            ld["iva_fmt"] = fmt_miles(iva_linea, mon)
+            ld["total_fmt"] = fmt_miles(total_linea, mon)
+            nuevas_lineas.append(ld)
+
+        neto_general = round(neto_general, dec)
+        iva_general = round(neto_general * 0.19, dec)
+        total_general = round(neto_general + iva_general, dec)
+        oc_dict["lineas"] = nuevas_lineas
+        oc_dict["neto_fmt"] = fmt_miles(neto_general, mon)
+        oc_dict["iva_fmt"] = fmt_miles(iva_general, mon)
+        oc_dict["total_fmt"] = fmt_miles(total_general, mon)
+        return oc_dict
+
+    def actualizar_linea_pendiente(self, oc_idx: int, l_idx: int, campo: str, valor: str):
+        ocs = [dict(o) for o in self.ocs_pendientes]
+        lineas = [dict(l) for l in ocs[oc_idx]["lineas"]]
+        if campo in ["cantidad", "precio"]:
+            try:
+                lineas[l_idx][campo] = float(valor or 0)
+            except ValueError:
+                lineas[l_idx][campo] = 0.0
+        else:
+            lineas[l_idx][campo] = valor
+        ocs[oc_idx]["lineas"] = lineas
+        ocs[oc_idx] = self._recalcular_oc_pendiente(ocs[oc_idx])
+        self.ocs_pendientes = ocs
+
+    def agregar_linea_pendiente(self, oc_idx: int):
+        ocs = [dict(o) for o in self.ocs_pendientes]
+        mon = str(ocs[oc_idx].get("moneda", "CLP")).strip().upper()
+        ocs[oc_idx]["lineas"] = [
+            *ocs[oc_idx]["lineas"],
+            {
+                "producto": "",
+                "descripcion": "",
+                "cantidad": 1.0,
+                "precio": 0.0,
+                "neto_fmt": fmt_miles(0, mon),
+                "iva_fmt": fmt_miles(0, mon),
+                "total_fmt": fmt_miles(0, mon),
+            },
+        ]
+        self.ocs_pendientes = ocs
+
+    def quitar_linea_pendiente(self, oc_idx: int, l_idx: int):
+        ocs = [dict(o) for o in self.ocs_pendientes]
+        if len(ocs[oc_idx]["lineas"]) > 1:
+            ocs[oc_idx]["lineas"] = [l for i, l in enumerate(ocs[oc_idx]["lineas"]) if i != l_idx]
+            ocs[oc_idx] = self._recalcular_oc_pendiente(ocs[oc_idx])
+            self.ocs_pendientes = ocs
+    def guardar_edicion_oc(self, oc_idx: int):
+        oc = self.ocs_pendientes[oc_idx]
+        validas = [l for l in oc["lineas"] if str(l["producto"]).strip() and float(l["cantidad"]) > 0]
+        if not validas:
+            return rx.toast.error("La OC debe tener al menos un producto con cantidad mayor a 0.")
+
+        df_actual = cargar_ordenes()
+        mask = (
+            (df_actual["Cliente"].str.strip() == str(oc["cliente"]).strip())
+            & (df_actual["N_OC"].str.strip() == str(oc["n_oc"]).strip())
+            & (df_actual["Fase"].str.strip() == "Pendiente")
+        )
+        df_resto = df_actual[~mask].copy()
+
+        ts = datetime.now().strftime("%Y%m%d%H%M%S")
+        nuevas = []
+        for idx, l in enumerate(validas):
+            nuevas.append({
+                "ID_Pedido": f"PED-{ts}-{idx}",
+                "N_OC": str(oc["n_oc"]).strip(),
+                "HES": str(oc.get("hes_raw", "")).strip(),
+                "Fecha": str(oc["fecha"]).strip(),
+                "RUT": str(oc["rut"]).strip(),
+                "Cliente": str(oc["cliente"]).strip(),
+                "Lugar_Despacho": str(oc["despacho"]).strip(),
+                "Producto": str(l["producto"]).strip(),
+                "Descripcion": str(l["descripcion"]).strip(),
+                "Moneda": str(oc["moneda"]).strip(),
+                "Cantidad": float(l["cantidad"]),
+                "Precio_Unitario": float(l["precio"]),
+                "Precio_Total_Linea": 0.0,
+                "Monto_Neto_Pedido": 0.0,
+                "IVA_Pedido": 0.0,
+                "Total_Pedido": 0.0,
+                "Fase": "Pendiente",
+                "Nota_Credito_Ref": "",
+            })
+
+        df_nuevas = recalcular_totales_df(pd.DataFrame(nuevas))
+        df_final = pd.concat([df_resto, df_nuevas], ignore_index=True)
+        guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
+        self.cargar_todo()
+        return rx.toast.success(f"Cambios guardados en OC {oc['n_oc']}.")
+
     async def procesar_imagen_ia(self, files: list[rx.UploadFile]):
         if not files:
             yield rx.toast.warning("Selecciona o arrastra una imagen primero.")
@@ -289,7 +397,6 @@ class PedidoState(rx.State):
             yield rx.toast.error(f"Error IA: {e}")
         finally:
             self.cargando_ia = False
-
     def guardar_pedido(self):
         df_actual = cargar_ordenes()
         rut_fmt = formatear_rut_chileno(self.rut)
