@@ -1,21 +1,51 @@
 from typing import Any
 import reflex as rx
-from .state import PedidoState
+from .state import OPCION_NUEVO, PedidoState
 
 
 def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
+    prod_str = item["producto"].to(str)
+    desc_str = item["descripcion"].to(str)
+    descs_opciones = PedidoState.mapa_producto_descripciones.get(prod_str, []) + [OPCION_NUEVO]
+
     return rx.hstack(
-        rx.input(
-            placeholder="Producto",
-            value=item["producto"].to(str),
-            on_change=lambda v: PedidoState.actualizar_item(idx, "producto", v),
+        rx.vstack(
+            rx.select(
+                PedidoState.lista_productos,
+                value=rx.cond(PedidoState.lista_productos.contains(prod_str), prod_str, OPCION_NUEVO),
+                on_change=lambda v: PedidoState.seleccionar_producto_item(idx, v),
+                width="100%",
+            ),
+            rx.cond(
+                ~PedidoState.lista_productos.contains(prod_str),
+                rx.input(
+                    placeholder="Nuevo producto *",
+                    value=prod_str,
+                    on_change=lambda v: PedidoState.actualizar_item(idx, "producto", v),
+                    width="100%",
+                ),
+            ),
             width="28%",
+            spacing="1",
         ),
-        rx.input(
-            placeholder="Descripción",
-            value=item["descripcion"].to(str),
-            on_change=lambda v: PedidoState.actualizar_item(idx, "descripcion", v),
+        rx.vstack(
+            rx.select(
+                descs_opciones,
+                value=rx.cond(descs_opciones.contains(desc_str), desc_str, OPCION_NUEVO),
+                on_change=lambda v: PedidoState.seleccionar_descripcion_item(idx, v),
+                width="100%",
+            ),
+            rx.cond(
+                ~descs_opciones.contains(desc_str),
+                rx.input(
+                    placeholder="Nueva descripción",
+                    value=desc_str,
+                    on_change=lambda v: PedidoState.actualizar_item(idx, "descripcion", v),
+                    width="100%",
+                ),
+            ),
             width="32%",
+            spacing="1",
         ),
         rx.input(
             type="number",
@@ -39,6 +69,7 @@ def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
         ),
         width="100%",
         spacing="2",
+        align="start",
     )
 
 
@@ -53,11 +84,54 @@ def _formulario_pedido() -> rx.Component:
             spacing="2",
         ),
         rx.hstack(
-            rx.input(placeholder="Cliente *", value=PedidoState.cliente, on_change=PedidoState.set_cliente, width="40%"),
-            rx.input(placeholder="RUT (ej: 76.123.456-7) *", value=PedidoState.rut, on_change=PedidoState.set_rut, width="25%"),
-            rx.input(placeholder="Lugar de Despacho *", value=PedidoState.lugar_despacho, on_change=PedidoState.set_lugar_despacho, width="35%"),
+            rx.vstack(
+                rx.select(
+                    PedidoState.lista_clientes,
+                    value=PedidoState.cliente_sel,
+                    on_change=PedidoState.seleccionar_cliente,
+                    width="100%",
+                ),
+                rx.cond(
+                    PedidoState.cliente_sel == OPCION_NUEVO,
+                    rx.input(
+                        placeholder="Nombre nuevo cliente *",
+                        value=PedidoState.cliente,
+                        on_change=PedidoState.set_cliente,
+                        width="100%",
+                    ),
+                ),
+                width="40%",
+                spacing="1",
+            ),
+            rx.input(
+                placeholder="RUT (ej: 76.123.456-7) *",
+                value=PedidoState.rut,
+                on_change=PedidoState.set_rut,
+                read_only=PedidoState.cliente_sel != OPCION_NUEVO,
+                width="25%",
+            ),
+            rx.vstack(
+                rx.select(
+                    PedidoState.despachos_disponibles,
+                    value=PedidoState.despacho_sel,
+                    on_change=PedidoState.seleccionar_despacho,
+                    width="100%",
+                ),
+                rx.cond(
+                    PedidoState.despacho_sel == OPCION_NUEVO,
+                    rx.input(
+                        placeholder="Nuevo lugar de despacho *",
+                        value=PedidoState.lugar_despacho,
+                        on_change=PedidoState.set_lugar_despacho,
+                        width="100%",
+                    ),
+                ),
+                width="35%",
+                spacing="1",
+            ),
             width="100%",
             spacing="2",
+            align="start",
         ),
         rx.divider(),
         rx.text("Productos del Pedido", weight="bold"),
@@ -74,8 +148,6 @@ def _formulario_pedido() -> rx.Component:
         width="100%",
         spacing="3",
     )
-
-
 def _tab_ia() -> rx.Component:
     return rx.vstack(
         rx.upload(
