@@ -16,7 +16,6 @@ from .utils import (
 
 OPCION_NUEVO = "+ Nuevo..."
 
-
 def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
     return {
         "producto": "",
@@ -26,7 +25,6 @@ def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
         "subtotal_fmt": fmt_miles(0, moneda),
         "descs_opciones": [OPCION_NUEVO],
     }
-
 
 class PedidoState(rx.State):
     fecha: str = date.today().isoformat()
@@ -100,6 +98,7 @@ class PedidoState(rx.State):
             neto_general = 0.0
 
             for _, r in grp.iterrows():
+                prod_val = str(r.get("Producto", "")).strip()
                 cant_val = float(r.get("Cantidad", 0) or 0)
                 precio_val = float(r.get("Precio_Unitario", 0) or 0)
                 neto_linea = round(cant_val * precio_val, dec)
@@ -107,14 +106,16 @@ class PedidoState(rx.State):
                 total_linea = round(neto_linea + iva_linea, dec)
                 neto_general += neto_linea
 
+                descs_prod = self.mapa_producto_descripciones.get(prod_val, [])
                 lineas.append({
-                    "producto": str(r.get("Producto", "")),
-                    "descripcion": str(r.get("Descripcion", "")),
+                    "producto": prod_val,
+                    "descripcion": str(r.get("Descripcion", "")).strip(),
                     "cantidad": cant_val,
                     "precio": precio_val,
                     "neto_fmt": fmt_miles(neto_linea, mon),
                     "iva_fmt": fmt_miles(iva_linea, mon),
                     "total_fmt": fmt_miles(total_linea, mon),
+                    "descs_opciones": descs_prod + [OPCION_NUEVO],
                 })
 
             neto_general = round(neto_general, dec)
@@ -151,7 +152,6 @@ class PedidoState(rx.State):
                 "total_fmt": fmt_miles(primera["Total_Pedido"], primera["Moneda"]),
             })
         self.facturas_activas = res_fac
-
     def _recalcular_subtotales_items(self, lista_items: list[dict]) -> list[dict]:
         dec = 4 if self.moneda == "UF" else 0
         for it in lista_items:
@@ -162,6 +162,7 @@ class PedidoState(rx.State):
     def set_moneda_y_recalcular(self, valor: str):
         self.moneda = valor
         self.items = self._recalcular_subtotales_items([dict(it) for it in self.items])
+
     def seleccionar_cliente(self, valor: str):
         self.cliente_sel = valor
         if valor == OPCION_NUEVO:
@@ -237,7 +238,6 @@ class PedidoState(rx.State):
             "iva": fmt_miles(iva, self.moneda),
             "total": fmt_miles(total, self.moneda),
         }
-
     def _recalcular_oc_pendiente(self, oc_dict: dict) -> dict:
         mon = str(oc_dict.get("moneda", "CLP")).strip().upper()
         dec = 4 if mon == "UF" else 0
@@ -264,6 +264,31 @@ class PedidoState(rx.State):
         oc_dict["iva_fmt"] = fmt_miles(iva_general, mon)
         oc_dict["total_fmt"] = fmt_miles(total_general, mon)
         return oc_dict
+
+    def seleccionar_producto_pendiente(self, oc_idx: int, l_idx: int, valor: str):
+        ocs = [dict(o) for o in self.ocs_pendientes]
+        lineas = [dict(l) for l in ocs[oc_idx]["lineas"]]
+        if valor == OPCION_NUEVO:
+            lineas[l_idx]["producto"] = ""
+            lineas[l_idx]["descripcion"] = ""
+            lineas[l_idx]["descs_opciones"] = [OPCION_NUEVO]
+        else:
+            lineas[l_idx]["producto"] = valor
+            descs = self.mapa_producto_descripciones.get(valor, [])
+            lineas[l_idx]["descripcion"] = descs[0] if descs else ""
+            lineas[l_idx]["descs_opciones"] = descs + [OPCION_NUEVO]
+        ocs[oc_idx]["lineas"] = lineas
+        self.ocs_pendientes = ocs
+
+    def seleccionar_descripcion_pendiente(self, oc_idx: int, l_idx: int, valor: str):
+        ocs = [dict(o) for o in self.ocs_pendientes]
+        lineas = [dict(l) for l in ocs[oc_idx]["lineas"]]
+        if valor == OPCION_NUEVO:
+            lineas[l_idx]["descripcion"] = ""
+        else:
+            lineas[l_idx]["descripcion"] = valor
+        ocs[oc_idx]["lineas"] = lineas
+        self.ocs_pendientes = ocs
 
     def actualizar_linea_pendiente(self, oc_idx: int, l_idx: int, campo: str, valor: str):
         ocs = [dict(o) for o in self.ocs_pendientes]
@@ -292,6 +317,7 @@ class PedidoState(rx.State):
                 "neto_fmt": fmt_miles(0, mon),
                 "iva_fmt": fmt_miles(0, mon),
                 "total_fmt": fmt_miles(0, mon),
+                "descs_opciones": [OPCION_NUEVO],
             },
         ]
         self.ocs_pendientes = ocs
