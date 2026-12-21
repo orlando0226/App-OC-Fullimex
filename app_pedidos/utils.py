@@ -1,50 +1,70 @@
 from datetime import datetime
-import re
 import pandas as pd
+
 
 def ahora_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-def fmt_miles(valor, moneda: str = "") -> str:
+
+def fmt_miles(valor, moneda: str = "CLP") -> str:
     try:
-        num = float(valor or 0)
-        if num.is_integer():
-            texto = f"{int(num):,}".replace(",", ".")
-        else:
-            decimales = 4 if moneda == "UF" else 2
-            ent, dec = f"{num:,.{decimales}f}".split(".")
-            ent = ent.replace(",", ".")
-            dec = dec.rstrip("0")
-            texto = f"{ent},{dec}" if dec else ent
-
-        if moneda == "CLP":
-            return f"${texto}"
-        if moneda == "UF":
-            return f"UF {texto}"
-        return texto
+        v = float(valor or 0)
     except (ValueError, TypeError):
-        return "0"
+        v = 0.0
 
-def formatear_rut_chileno(rut_raw) -> str:
-    if not rut_raw or pd.isna(rut_raw):
-        return ""
-    limpio = re.sub(r"[^0-9kK]", "", str(rut_raw)).upper()
+    mon = str(moneda).strip().upper()
+    if mon == "UF":
+        txt = f"{v:,.4f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"UF {txt}"
+    txt = f"{round(v):,}".replace(",", ".")
+    return f"${txt}"
+
+
+def formatear_rut_chileno(rut: str) -> str:
+    limpio = "".join(c for c in str(rut).upper() if c.isalnum())
     if len(limpio) < 2:
-        return str(rut_raw).strip().upper()
+        return str(rut).strip()
     cuerpo, dv = limpio[:-1], limpio[-1]
-    return f"{int(cuerpo):,}".replace(",", ".") + f"-{dv}"
+    try:
+        cuerpo_fmt = f"{int(cuerpo):,}".replace(",", ".")
+    except ValueError:
+        cuerpo_fmt = cuerpo
+    return f"{cuerpo_fmt}-{dv}"
 
-def descomponer_referencia(texto_ref) -> tuple[str, str]:
-    if not texto_ref or pd.isna(texto_ref):
-        return "", ""
-    texto = str(texto_ref).strip()
-    oc_m = re.search(r"(?:OC|N_OC|Orden(?:\s+de\s+Compra)?)\s*[:#\-]?\s*([A-Za-z0-9\-]+)", texto, re.I)
-    hes_m = re.search(r"(?:HES|Hoja\s+de\s+Entrada)\s*[:#\-]?\s*([A-Za-z0-9\-]+)", texto, re.I)
-    oc = oc_m.group(1).strip() if oc_m else ""
-    hes = hes_m.group(1).strip() if hes_m else ""
-    if not oc and not hes and len(texto.split()) == 1:
-        oc = texto
-    return oc, hes
+
+def oc_ya_existe(df: pd.DataFrame, cliente: str, n_oc: str) -> bool:
+    if df.empty:
+        return False
+    c_norm = str(cliente).strip().lower()
+    oc_norm = str(n_oc).strip().lower()
+    mask = (df["Cliente"].astype(str).str.strip().str.lower() == c_norm) & (
+        df["N_OC"].astype(str).str.strip().str.lower() == oc_norm
+    )
+    return bool(mask.any())
+
+
+def validar_unicidad_cliente_rut(df: pd.DataFrame, cliente: str, rut_fmt: str) -> list[str]:
+    if df.empty:
+        return []
+    errores = []
+    c_norm = str(cliente).strip().lower()
+    r_norm = str(rut_fmt).strip().upper()
+
+    m_cli = df[df["Cliente"].astype(str).str.strip().str.lower() == c_norm]
+    if not m_cli.empty:
+        ruts_existentes = set(m_cli["RUT"].astype(str).str.strip().str.upper()) - {"", "NAN", "NONE"}
+        if ruts_existentes and r_norm not in ruts_existentes:
+            errores.append(f"El cliente '{cliente}' ya está registrado con otro RUT ({next(iter(ruts_existentes))}).")
+
+    m_rut = df[df["RUT"].astype(str).str.strip().str.upper() == r_norm]
+    if not m_rut.empty:
+        clis_existentes = set(m_rut["Cliente"].astype(str).str.strip().str.lower()) - {"", "nan", "none"}
+        if clis_existentes and c_norm not in clis_existentes:
+            nombre_orig = m_rut.iloc[0]["Cliente"]
+            errores.append(f"El RUT {rut_fmt} ya pertenece a otro cliente ('{nombre_orig}').")
+
+    return errores
+
 
 def recalcular_totales_df(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
@@ -102,30 +122,3 @@ def recalcular_totales_df(df: pd.DataFrame) -> pd.DataFrame:
         df.loc[mask, "Total_Facturar"] = total_fac
 
     return df
-
-
-def validar_unicidad_cliente_rut(df: pd.DataFrame, cliente_nuevo: str, rut_nuevo: str) -> list[str]:
-    if df.empty:
-        return []
-    cli_norm = cliente_nuevo.strip().lower()
-    rut_form = formatear_rut_chileno(rut_nuevo)
-    errores = []
-    for _, row in df[["Cliente", "RUT"]].drop_duplicates().iterrows():
-        c_ex = str(row.get("Cliente", "")).strip()
-        r_ex = formatear_rut_chileno(str(row.get("RUT", "")).strip())
-        if not c_ex or not r_ex:
-            continue
-        if c_ex.lower() == cli_norm and r_ex != rut_form:
-            errores.append(f"El cliente '{c_ex}' ya está registrado con el RUT {r_ex}.")
-            break
-        if r_ex == rut_form and c_ex.lower() != cli_norm:
-            errores.append(f"El RUT {rut_form} ya pertenece al cliente '{c_ex}'.")
-            break
-    return errores
-
-def oc_ya_existe(df: pd.DataFrame, cliente: str, oc: str) -> bool:
-    if df.empty or not cliente.strip() or not oc.strip():
-        return False
-    c_up, o_up = cliente.strip().upper(), oc.strip().upper()
-    mask = (df["Cliente"].str.strip().str.upper() == c_up) & (df["N_OC"].str.strip().str.upper() == o_up)
-    return bool(mask.any())
