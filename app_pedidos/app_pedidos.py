@@ -192,29 +192,82 @@ def _tab_ia() -> rx.Component:
     )
 
 
+def _fila_detalle_oc(linea: dict[str, Any]) -> rx.Component:
+    return rx.table.row(
+        rx.table.cell(linea["producto"].to(str)),
+        rx.table.cell(linea["descripcion"].to(str)),
+        rx.table.cell(linea["cantidad"].to(str)),
+        rx.table.cell(linea["precio_fmt"].to(str)),
+        rx.table.cell(rx.text(linea["subtotal_fmt"].to(str), weight="medium")),
+    )
+
+
 def _card_oc_pendiente(oc: dict[str, Any]) -> rx.Component:
+    lineas = oc["lineas"].to(list[dict[str, Any]])
     return rx.card(
-        rx.hstack(
-            rx.vstack(
-                rx.text(f"{oc['cliente']} ({oc['rut']})", weight="bold"),
-                rx.text(f"OC: {oc['n_oc']} | Despacho: {oc['despacho']} | Fecha: {oc['fecha']}", size="2"),
-                rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
-                align="start",
+        rx.vstack(
+            rx.hstack(
+                rx.vstack(
+                    rx.text(f"{oc['cliente']} ({oc['rut']})", weight="bold", size="3"),
+                    rx.text(
+                        f"OC: {oc['n_oc']} | HES: {oc['hes']} | Despacho: {oc['despacho']} | Fecha: {oc['fecha']}",
+                        size="2",
+                        color="gray",
+                    ),
+                    rx.hstack(
+                        rx.badge(f"Neto: {oc['neto_fmt']}", variant="soft"),
+                        rx.badge(f"IVA: {oc['iva_fmt']}", variant="soft"),
+                        rx.badge(f"Total: {oc['total_fmt']}", color_scheme="blue"),
+                        spacing="2",
+                    ),
+                    align="start",
+                    spacing="1",
+                ),
+                rx.spacer(),
+                rx.hstack(
+                    rx.button(
+                        "Enviar a Facturación",
+                        color_scheme="green",
+                        on_click=lambda: PedidoState.enviar_a_facturacion(oc["cliente"].to(str), oc["n_oc"].to(str)),
+                    ),
+                    rx.button(
+                        "Eliminar",
+                        color_scheme="red",
+                        variant="soft",
+                        on_click=lambda: PedidoState.eliminar_oc(oc["cliente"].to(str), oc["n_oc"].to(str)),
+                    ),
+                    spacing="2",
+                ),
+                width="100%",
+                align="center",
             ),
-            rx.spacer(),
-            rx.button(
-                "Enviar a Facturación",
-                color_scheme="green",
-                on_click=lambda: PedidoState.enviar_a_facturacion(oc["cliente"].to(str), oc["n_oc"].to(str)),
-            ),
-            rx.button(
-                "Eliminar",
-                color_scheme="red",
-                variant="soft",
-                on_click=lambda: PedidoState.eliminar_oc(oc["cliente"].to(str), oc["n_oc"].to(str)),
+            rx.accordion.root(
+                rx.accordion.item(
+                    header=rx.text("Ver detalle de productos", size="2", weight="medium", color="blue"),
+                    content=rx.table.root(
+                        rx.table.header(
+                            rx.table.row(
+                                rx.table.column_header_cell("Producto"),
+                                rx.table.column_header_cell("Descripción"),
+                                rx.table.column_header_cell("Cant."),
+                                rx.table.column_header_cell("Precio Unit."),
+                                rx.table.column_header_cell("Subtotal"),
+                            ),
+                        ),
+                        rx.table.body(
+                            rx.foreach(lineas, _fila_detalle_oc),
+                        ),
+                        width="100%",
+                        size="1",
+                    ),
+                    value="detalle",
+                ),
+                collapsible=True,
+                variant="ghost",
+                width="100%",
             ),
             width="100%",
-            align="center",
+            spacing="2",
         ),
         width="100%",
     )
@@ -288,3 +341,4 @@ def index() -> rx.Component:
 
 
 app = rx.App()
+
