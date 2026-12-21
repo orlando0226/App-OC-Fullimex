@@ -79,7 +79,6 @@ def _fila_item(item: dict[str, Any], idx: int) -> rx.Component:
         spacing="2",
         align="start",
     )
-
 def _formulario_pedido() -> rx.Component:
     return rx.vstack(
         rx.hstack(
@@ -190,19 +189,57 @@ def _tab_ia() -> rx.Component:
     )
 
 def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Component:
+    prod_str = linea["producto"].to(str)
+    desc_str = linea["descripcion"].to(str)
+    descs_opciones = linea["descs_opciones"].to(list[str])
+
     return rx.table.row(
         rx.table.cell(
-            rx.input(
-                value=linea["producto"].to(str),
-                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "producto", v),
-                size="1",
+            rx.vstack(
+                rx.select(
+                    PedidoState.lista_productos,
+                    value=rx.cond(PedidoState.lista_productos.contains(prod_str), prod_str, OPCION_NUEVO),
+                    on_change=lambda v: PedidoState.seleccionar_producto_pendiente(oc_idx, l_idx, v),
+                    size="1",
+                    width="100%",
+                ),
+                rx.cond(
+                    PedidoState.lista_productos.contains(prod_str),
+                    rx.fragment(),
+                    rx.input(
+                        placeholder="Nuevo producto *",
+                        value=prod_str,
+                        on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "producto", v),
+                        size="1",
+                        width="100%",
+                    ),
+                ),
+                spacing="1",
+                width="175px",
             )
         ),
         rx.table.cell(
-            rx.input(
-                value=linea["descripcion"].to(str),
-                on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "descripcion", v),
-                size="1",
+            rx.vstack(
+                rx.select(
+                    descs_opciones,
+                    value=rx.cond(descs_opciones.contains(desc_str), desc_str, OPCION_NUEVO),
+                    on_change=lambda v: PedidoState.seleccionar_descripcion_pendiente(oc_idx, l_idx, v),
+                    size="1",
+                    width="100%",
+                ),
+                rx.cond(
+                    descs_opciones.contains(desc_str),
+                    rx.fragment(),
+                    rx.input(
+                        placeholder="Nueva descripción",
+                        value=desc_str,
+                        on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "descripcion", v),
+                        size="1",
+                        width="100%",
+                    ),
+                ),
+                spacing="1",
+                width="195px",
             )
         ),
         rx.table.cell(
@@ -211,7 +248,7 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                 value=linea["cantidad"].to(str),
                 on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "cantidad", v),
                 size="1",
-                width="75px",
+                width="70px",
             )
         ),
         rx.table.cell(
@@ -220,7 +257,7 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
                 value=linea["precio"].to(str),
                 on_change=lambda v: PedidoState.actualizar_linea_pendiente(oc_idx, l_idx, "precio", v),
                 size="1",
-                width="105px",
+                width="95px",
             )
         ),
         rx.table.cell(rx.text(linea["neto_fmt"].to(str), size="2")),
@@ -236,7 +273,6 @@ def _fila_detalle_oc(oc_idx: int, linea: dict[str, Any], l_idx: int) -> rx.Compo
             )
         ),
     )
-
 def _card_oc_pendiente(oc: dict[str, Any], oc_idx: int) -> rx.Component:
     lineas = oc["lineas"].to(list[dict[str, Any]])
     return rx.card(
