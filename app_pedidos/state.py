@@ -1,6 +1,5 @@
 import base64
 from datetime import date, datetime
-import mimetypes
 import pandas as pd
 import reflex as rx
 from .ai_service import extraer_pedidos_con_claude
@@ -17,6 +16,7 @@ from .utils import (
 
 OPCION_NUEVO = "+ Nuevo..."
 
+
 def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
     return {
         "producto": "",
@@ -29,6 +29,7 @@ def _nuevo_item_vacio(moneda: str = "CLP") -> dict:
         "subtotal_fac_fmt": fmt_miles(0, moneda),
         "descs_opciones": [OPCION_NUEVO],
     }
+
 
 class PedidoState(rx.State):
     fecha: str = date.today().isoformat()
@@ -60,6 +61,7 @@ class PedidoState(rx.State):
             desps = self.mapa_cliente_despachos[self.cliente_sel]
             return desps + [OPCION_NUEVO]
         return [OPCION_NUEVO]
+
     def cargar_todo(self):
         df = cargar_ordenes()
 
@@ -412,49 +414,52 @@ class PedidoState(rx.State):
         if not validas:
             return rx.toast.error("La OC debe tener al menos un producto con cantidad mayor a 0.")
 
-        df_actual = cargar_ordenes()
-        mask = (
-            (df_actual["Cliente"].str.strip() == str(oc["cliente"]).strip())
-            & (df_actual["N_OC"].str.strip() == str(oc["n_oc"]).strip())
-            & (df_actual["Fase"].str.strip() == "Pendiente")
-        )
-        df_resto = df_actual[~mask].copy()
+        try:
+            df_actual = cargar_ordenes()
+            mask = (
+                (df_actual["Cliente"].str.strip() == str(oc["cliente"]).strip())
+                & (df_actual["N_OC"].str.strip() == str(oc["n_oc"]).strip())
+                & (df_actual["Fase"].str.strip() == "Pendiente")
+            )
+            df_resto = df_actual[~mask].copy()
 
-        ts = datetime.now().strftime("%Y%m%d%H%M%S")
-        nuevas = []
-        for idx, l in enumerate(validas):
-            nuevas.append({
-                "ID_Pedido": f"PED-{ts}-{idx}",
-                "N_OC": str(oc["n_oc"]).strip(),
-                "HES": str(oc.get("hes_raw", "")).strip(),
-                "Fecha": str(oc["fecha"]).strip(),
-                "RUT": str(oc["rut"]).strip(),
-                "Cliente": str(oc["cliente"]).strip(),
-                "Lugar_Despacho": str(oc["despacho"]).strip(),
-                "Producto": str(l["producto"]).strip(),
-                "Descripcion": str(l["descripcion"]).strip(),
-                "Moneda": str(oc["moneda"]).strip(),
-                "Cantidad": float(l["cantidad"]),
-                "Precio_Unitario": float(l["precio"]),
-                "Precio_Total_Linea": 0.0,
-                "Monto_Neto_Pedido": 0.0,
-                "IVA_Pedido": 0.0,
-                "Total_Pedido": 0.0,
-                "Cantidad_Facturar": float(l["cantidad_fac"]),
-                "Precio_Facturar": float(l["precio_fac"]),
-                "Neto_Facturar_Linea": 0.0,
-                "Monto_Neto_Facturar": 0.0,
-                "IVA_Facturar": 0.0,
-                "Total_Facturar": 0.0,
-                "Fase": "Pendiente",
-                "Nota_Credito_Ref": "",
-            })
+            ts = datetime.now().strftime("%Y%m%d%H%M%S")
+            nuevas = []
+            for idx, l in enumerate(validas):
+                nuevas.append({
+                    "ID_Pedido": f"PED-{ts}-{idx}",
+                    "N_OC": str(oc["n_oc"]).strip(),
+                    "HES": str(oc.get("hes_raw", "")).strip(),
+                    "Fecha": str(oc["fecha"]).strip(),
+                    "RUT": str(oc["rut"]).strip(),
+                    "Cliente": str(oc["cliente"]).strip(),
+                    "Lugar_Despacho": str(oc["despacho"]).strip(),
+                    "Producto": str(l["producto"]).strip(),
+                    "Descripcion": str(l["descripcion"]).strip(),
+                    "Moneda": str(oc["moneda"]).strip(),
+                    "Cantidad": float(l["cantidad"]),
+                    "Precio_Unitario": float(l["precio"]),
+                    "Precio_Total_Linea": 0.0,
+                    "Monto_Neto_Pedido": 0.0,
+                    "IVA_Pedido": 0.0,
+                    "Total_Pedido": 0.0,
+                    "Cantidad_Facturar": float(l["cantidad_fac"]),
+                    "Precio_Facturar": float(l["precio_fac"]),
+                    "Neto_Facturar_Linea": 0.0,
+                    "Monto_Neto_Facturar": 0.0,
+                    "IVA_Facturar": 0.0,
+                    "Total_Facturar": 0.0,
+                    "Fase": "Pendiente",
+                    "Nota_Credito_Ref": "",
+                })
 
-        df_nuevas = recalcular_totales_df(pd.DataFrame(nuevas))
-        df_final = pd.concat([df_resto, df_nuevas], ignore_index=True)
-        guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
-        self.cargar_todo()
-        return rx.toast.success(f"Cambios guardados en OC {oc['n_oc']}.")
+            df_nuevas = recalcular_totales_df(pd.DataFrame(nuevas))
+            df_final = pd.concat([df_resto, df_nuevas], ignore_index=True)
+            guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
+            self.cargar_todo()
+            return rx.toast.success(f"Cambios guardados en OC {oc['n_oc']}.")
+        except Exception as e:
+            return rx.toast.error(f"Error al guardar cambios en Google Sheets: {e}")
 
     def cancelar_edicion_oc(self):
         self.cargar_todo()
@@ -520,152 +525,164 @@ class PedidoState(rx.State):
         finally:
             self.cargando_ia = False
     def guardar_pedido(self):
-        df_actual = cargar_ordenes()
-        rut_fmt = formatear_rut_chileno(self.rut)
+        try:
+            df_actual = cargar_ordenes()
+            rut_fmt = formatear_rut_chileno(self.rut)
 
-        if not self.cliente.strip() or "-" not in rut_fmt or not self.lugar_despacho.strip() or not self.n_oc.strip():
-            return rx.toast.error("Completa Cliente, RUT válido, Lugar de Despacho y N° OC.")
+            if not self.cliente.strip() or "-" not in rut_fmt or not self.lugar_despacho.strip() or not self.n_oc.strip():
+                return rx.toast.error("Completa Cliente, RUT válido, Lugar de Despacho y N° OC.")
 
-        if oc_ya_existe(df_actual, self.cliente, self.n_oc):
-            return rx.toast.error(f"La OC {self.n_oc} ya existe para {self.cliente}.")
+            if oc_ya_existe(df_actual, self.cliente, self.n_oc):
+                return rx.toast.error(f"La OC {self.n_oc} ya existe para {self.cliente}.")
 
-        errs_rut = validar_unicidad_cliente_rut(df_actual, self.cliente, rut_fmt)
-        if errs_rut:
-            return rx.toast.error(errs_rut[0])
+            errs_rut = validar_unicidad_cliente_rut(df_actual, self.cliente, rut_fmt)
+            if errs_rut:
+                return rx.toast.error(errs_rut[0])
 
-        validos = [i for i in self.items if i["producto"].strip() and float(i["cantidad"]) > 0]
-        if not validos:
-            return rx.toast.error("Agrega al menos un producto con cantidad mayor a 0.")
+            validos = [i for i in self.items if i["producto"].strip() and float(i["cantidad"]) > 0]
+            if not validos:
+                return rx.toast.error("Agrega al menos un producto con cantidad mayor a 0.")
 
-        ahora = datetime.now()
-        ts = ahora.strftime("%Y%m%d%H%M%S")
-        nuevas = []
+            ahora = datetime.now()
+            ts = ahora.strftime("%Y%m%d%H%M%S")
+            nuevas = []
 
-        for idx, it in enumerate(validos):
-            nuevas.append({
-                "ID_Pedido": f"PED-{ts}-{idx}",
-                "N_OC": self.n_oc.strip(),
-                "HES": self.hes.strip(),
-                "Fecha": f"{self.fecha} {ahora.strftime('%H:%M:%S')}",
-                "RUT": rut_fmt,
-                "Cliente": self.cliente.strip(),
-                "Lugar_Despacho": self.lugar_despacho.strip(),
-                "Producto": it["producto"].strip(),
-                "Descripcion": it["descripcion"].strip(),
-                "Moneda": self.moneda,
-                "Cantidad": float(it["cantidad"]),
-                "Precio_Unitario": float(it["precio"]),
-                "Precio_Total_Linea": 0.0,
-                "Monto_Neto_Pedido": 0.0,
-                "IVA_Pedido": 0.0,
-                "Total_Pedido": 0.0,
-                "Cantidad_Facturar": float(it["cantidad_fac"]),
-                "Precio_Facturar": float(it["precio_fac"]),
-                "Neto_Facturar_Linea": 0.0,
-                "Monto_Neto_Facturar": 0.0,
-                "IVA_Facturar": 0.0,
-                "Total_Facturar": 0.0,
-                "Fase": "Pendiente",
-                "Nota_Credito_Ref": "",
-            })
+            for idx, it in enumerate(validos):
+                nuevas.append({
+                    "ID_Pedido": f"PED-{ts}-{idx}",
+                    "N_OC": self.n_oc.strip(),
+                    "HES": self.hes.strip(),
+                    "Fecha": f"{self.fecha} {ahora.strftime('%H:%M:%S')}",
+                    "RUT": rut_fmt,
+                    "Cliente": self.cliente.strip(),
+                    "Lugar_Despacho": self.lugar_despacho.strip(),
+                    "Producto": it["producto"].strip(),
+                    "Descripcion": it["descripcion"].strip(),
+                    "Moneda": self.moneda,
+                    "Cantidad": float(it["cantidad"]),
+                    "Precio_Unitario": float(it["precio"]),
+                    "Precio_Total_Linea": 0.0,
+                    "Monto_Neto_Pedido": 0.0,
+                    "IVA_Pedido": 0.0,
+                    "Total_Pedido": 0.0,
+                    "Cantidad_Facturar": float(it["cantidad_fac"]),
+                    "Precio_Facturar": float(it["precio_fac"]),
+                    "Neto_Facturar_Linea": 0.0,
+                    "Monto_Neto_Facturar": 0.0,
+                    "IVA_Facturar": 0.0,
+                    "Total_Facturar": 0.0,
+                    "Fase": "Pendiente",
+                    "Nota_Credito_Ref": "",
+                })
 
-        df_nuevas = recalcular_totales_df(pd.DataFrame(nuevas))
-        df_final = pd.concat([df_actual, df_nuevas], ignore_index=True)
-        guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
+            df_nuevas = recalcular_totales_df(pd.DataFrame(nuevas))
+            df_final = pd.concat([df_actual, df_nuevas], ignore_index=True)
+            guardar_hoja(HOJA_ORDENES, df_final, COLUMNAS)
 
-        self.cliente = ""
-        self.cliente_sel = OPCION_NUEVO
-        self.rut = ""
-        self.lugar_despacho = ""
-        self.despacho_sel = OPCION_NUEVO
-        self.n_oc = ""
-        self.hes = ""
-        self.imagen_pegada_preview = ""
-        self.items = [_nuevo_item_vacio(self.moneda)]
-        self.cargar_todo()
-        return rx.toast.success("Pedido guardado correctamente.")
+            self.cliente = ""
+            self.cliente_sel = OPCION_NUEVO
+            self.rut = ""
+            self.lugar_despacho = ""
+            self.despacho_sel = OPCION_NUEVO
+            self.n_oc = ""
+            self.hes = ""
+            self.imagen_pegada_preview = ""
+            self.items = [_nuevo_item_vacio(self.moneda)]
+            self.cargar_todo()
+            return rx.toast.success("Pedido guardado correctamente.")
+        except Exception as e:
+            return rx.toast.error(f"Error al guardar pedido: {e}")
 
     def enviar_a_facturacion(self, cliente: str, n_oc: str):
-        df = cargar_ordenes()
-        mask = (df["Cliente"] == cliente) & (df["N_OC"] == n_oc) & (df["Fase"] == "Pendiente")
-        df.loc[mask, "Fase"] = "Facturacion"
-        guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
-        self.cargar_todo()
-        return rx.toast.success(f"OC {n_oc} enviada a Facturación.")
+        try:
+            df = cargar_ordenes()
+            mask = (df["Cliente"] == cliente) & (df["N_OC"] == n_oc) & (df["Fase"] == "Pendiente")
+            df.loc[mask, "Fase"] = "Facturacion"
+            guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
+            self.cargar_todo()
+            return rx.toast.success(f"OC {n_oc} enviada a Facturación.")
+        except Exception as e:
+            return rx.toast.error(f"Error al enviar a facturación: {e}")
 
     def eliminar_oc(self, cliente: str, n_oc: str):
-        df = cargar_ordenes()
-        df = df[~((df["Cliente"] == cliente) & (df["N_OC"] == n_oc) & (df["Fase"] == "Pendiente"))]
-        guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
-        self.cargar_todo()
-        return rx.toast.info(f"OC {n_oc} eliminada.")
+        try:
+            df = cargar_ordenes()
+            df = df[~((df["Cliente"] == cliente) & (df["N_OC"] == n_oc) & (df["Fase"] == "Pendiente"))]
+            guardar_hoja(HOJA_ORDENES, df, COLUMNAS)
+            self.cargar_todo()
+            return rx.toast.info(f"OC {n_oc} eliminada.")
+        except Exception as e:
+            return rx.toast.error(f"Error al eliminar OC: {e}")
 
     def emitir_nota_credito(self, cliente: str, n_oc: str, factura: str):
-        df_fac = cargar_hoja(HOJA_FACTURAS, COLUMNAS_FACTURAS)
-        cond = (
-            (df_fac["Cliente"].str.strip() == cliente.strip())
-            & (df_fac["N_OC"].str.strip() == n_oc.strip())
-            & (df_fac["Factura"].astype(str).str.strip() == str(factura).strip())
-            & (df_fac["Fase"].str.strip() == "Facturado")
-        )
-        df_target = df_fac[cond].copy()
-        if df_target.empty:
-            return rx.toast.warning("Esta factura ya no está en estado Facturado.")
+        try:
+            df_fac = cargar_hoja(HOJA_FACTURAS, COLUMNAS_FACTURAS)
+            cond = (
+                (df_fac["Cliente"].str.strip() == cliente.strip())
+                & (df_fac["N_OC"].str.strip() == n_oc.strip())
+                & (df_fac["Factura"].astype(str).str.strip() == str(factura).strip())
+                & (df_fac["Fase"].str.strip() == "Facturado")
+            )
+            df_target = df_fac[cond].copy()
+            if df_target.empty:
+                return rx.toast.warning("Esta factura ya no está en estado Facturado.")
 
-        ts = datetime.now().strftime("%Y%m%d%H%M%S")
-        fecha_nc = ahora_str()
-        filas_nc = []
+            ts = datetime.now().strftime("%Y%m%d%H%M%S")
+            fecha_nc = ahora_str()
+            filas_nc = []
 
-        for idx, r in df_target.iterrows():
-            c_fac = float(r.get("Cantidad_Facturar", 0) or r.get("Cantidad", 0))
-            p_fac = float(r.get("Precio_Facturar", 0) or r.get("Precio_Unitario", 0))
-            n_fac = float(r.get("Neto_Facturar_Linea", 0) or r.get("Precio_Total_Linea", 0))
-            mn_fac = float(r.get("Monto_Neto_Facturar", 0) or r.get("Monto_Neto_Pedido", 0))
-            iv_fac = float(r.get("IVA_Facturar", 0) or r.get("IVA_Pedido", 0))
-            tot_fac = float(r.get("Total_Facturar", 0) or r.get("Total_Pedido", 0))
+            for idx, r in df_target.iterrows():
+                c_fac = float(r.get("Cantidad_Facturar", 0) or r.get("Cantidad", 0))
+                p_fac = float(r.get("Precio_Facturar", 0) or r.get("Precio_Unitario", 0))
+                n_fac = float(r.get("Neto_Facturar_Linea", 0) or r.get("Precio_Total_Linea", 0))
+                mn_fac = float(r.get("Monto_Neto_Facturar", 0) or r.get("Monto_Neto_Pedido", 0))
+                iv_fac = float(r.get("IVA_Facturar", 0) or r.get("IVA_Pedido", 0))
+                tot_fac = float(r.get("Total_Facturar", 0) or r.get("Total_Pedido", 0))
 
-            filas_nc.append({
-                "ID_Pedido": f"NC-{ts}-{idx}",
-                "N_OC": str(r["N_OC"]).strip(),
-                "HES": str(r["HES"]).strip(),
-                "Fecha": fecha_nc,
-                "RUT": formatear_rut_chileno(str(r["RUT"])),
-                "Cliente": str(r["Cliente"]).strip(),
-                "Lugar_Despacho": str(r["Lugar_Despacho"]).strip(),
-                "Producto": str(r["Producto"]).strip(),
-                "Descripcion": str(r["Descripcion"]).strip(),
-                "Moneda": str(r["Moneda"]).strip(),
-                "Cantidad": -abs(float(r["Cantidad"])),
-                "Precio_Unitario": float(r["Precio_Unitario"]),
-                "Precio_Total_Linea": -abs(float(r["Precio_Total_Linea"])),
-                "Monto_Neto_Pedido": -abs(float(r["Monto_Neto_Pedido"])),
-                "IVA_Pedido": -abs(float(r["IVA_Pedido"])),
-                "Total_Pedido": -abs(float(r["Total_Pedido"])),
-                "Cantidad_Facturar": -abs(c_fac),
-                "Precio_Facturar": p_fac,
-                "Neto_Facturar_Linea": -abs(n_fac),
-                "Monto_Neto_Facturar": -abs(mn_fac),
-                "IVA_Facturar": -abs(iv_fac),
-                "Total_Facturar": -abs(tot_fac),
-                "Fase": "Nota de Credito",
-                "Factura": str(r["Factura"]).strip(),
-                "Nota de Credito": "",
-            })
+                filas_nc.append({
+                    "ID_Pedido": f"NC-{ts}-{idx}",
+                    "N_OC": str(r["N_OC"]).strip(),
+                    "HES": str(r["HES"]).strip(),
+                    "Fecha": fecha_nc,
+                    "RUT": formatear_rut_chileno(str(r["RUT"])),
+                    "Cliente": str(r["Cliente"]).strip(),
+                    "Lugar_Despacho": str(r["Lugar_Despacho"]).strip(),
+                    "Producto": str(r["Producto"]).strip(),
+                    "Descripcion": str(r["Descripcion"]).strip(),
+                    "Moneda": str(r["Moneda"]).strip(),
+                    "Cantidad": -abs(float(r["Cantidad"])),
+                    "Precio_Unitario": float(r["Precio_Unitario"]),
+                    "Precio_Total_Linea": -abs(float(r["Precio_Total_Linea"])),
+                    "Monto_Neto_Pedido": -abs(float(r["Monto_Neto_Pedido"])),
+                    "IVA_Pedido": -abs(float(r["IVA_Pedido"])),
+                    "Total_Pedido": -abs(float(r["Total_Pedido"])),
+                    "Cantidad_Facturar": -abs(c_fac),
+                    "Precio_Facturar": p_fac,
+                    "Neto_Facturar_Linea": -abs(n_fac),
+                    "Monto_Neto_Facturar": -abs(mn_fac),
+                    "IVA_Facturar": -abs(iv_fac),
+                    "Total_Facturar": -abs(tot_fac),
+                    "Fase": "Nota de Credito",
+                    "Factura": str(r["Factura"]).strip(),
+                    "Nota de Credito": "",
+                })
 
-        df_nc_new = pd.DataFrame(filas_nc, columns=COLUMNAS_NC)
-        df_nc_old = cargar_hoja(HOJA_NC, COLUMNAS_NC)
-        df_nc_final = df_nc_new if df_nc_old.empty else pd.concat([df_nc_old, df_nc_new], ignore_index=True)
-        guardar_hoja(HOJA_NC, df_nc_final, COLUMNAS_NC)
+            df_nc_new = pd.DataFrame(filas_nc, columns=COLUMNAS_NC)
+            df_nc_old = cargar_hoja(HOJA_NC, COLUMNAS_NC)
+            df_nc_final = df_nc_new if df_nc_old.empty else pd.concat([df_nc_old, df_nc_new], ignore_index=True)
+            guardar_hoja(HOJA_NC, df_nc_final, COLUMNAS_NC)
 
-        df_fac.loc[cond, "Fase"] = "Nota de Credito"
-        guardar_hoja(HOJA_FACTURAS, df_fac, COLUMNAS_FACTURAS)
+            df_fac.loc[cond, "Fase"] = "Nota de Credito"
+            guardar_hoja(HOJA_FACTURAS, df_fac, COLUMNAS_FACTURAS)
 
-        df_ord = cargar_ordenes()
-        mask_ord = (df_ord["Cliente"].str.strip() == cliente.strip()) & (df_ord["N_OC"].str.strip() == n_oc.strip())
-        if mask_ord.any():
-            df_ord.loc[mask_ord, "Fase"] = "Nota de Credito"
-            guardar_hoja(HOJA_ORDENES, df_ord, COLUMNAS)
+            df_ord = cargar_ordenes()
+            mask_ord = (df_ord["Cliente"].str.strip() == cliente.strip()) & (df_ord["N_OC"].str.strip() == n_oc.strip())
+            if mask_ord.any():
+                df_ord.loc[mask_ord, "Fase"] = "Nota de Credito"
+                guardar_hoja(HOJA_ORDENES, df_ord, COLUMNAS)
 
-        self.cargar_todo()
-        return rx.toast.success(f"Nota de Crédito emitida para OC {n_oc}.")
+            self.cargar_todo()
+            return rx.toast.success(f"Nota de Crédito emitida para OC {n_oc}.")
+        except Exception as e:
+            return rx.toast.error(f"Error al emitir Nota de Crédito: {e}")
 
